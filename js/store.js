@@ -1715,6 +1715,17 @@ window.Store = {
     return `v${numeroVersao} • Linha ${linha} (${conv} conv. / ${horas}h)`;
   },
 
+  renumerarVersoesProposta(p) {
+    if (!p || !Array.isArray(p.versoesNegociacao)) return;
+    p.versoesNegociacao.forEach((ver, idx) => {
+      const numSequencial = idx + 1;
+      ver.numero = numSequencial;
+      const baseDados = ver.dados && typeof ver.dados === 'object' ? { ...p, ...ver.dados } : p;
+      const sufixoEmEdicao = typeof ver.rotulo === 'string' && ver.rotulo.includes('(Em edição)') ? ' (Em edição)' : '';
+      ver.rotulo = `${this.gerarRotuloResumoVersao(baseDados, numSequencial)}${sufixoEmEdicao}`;
+    });
+  },
+
   garantirHistoricoVersoesProposta(p) {
     if (!p) return;
     if (!Array.isArray(p.versoesNegociacao)) {
@@ -1733,8 +1744,11 @@ window.Store = {
         dados: this.extrairSnapshotProposta(p)
       });
       p.versaoAtivaId = vId;
-    } else if (!p.versaoAtivaId || !p.versoesNegociacao.some((v) => v.versaoId === p.versaoAtivaId)) {
-      p.versaoAtivaId = p.versoesNegociacao[p.versoesNegociacao.length - 1].versaoId;
+    } else {
+      this.renumerarVersoesProposta(p);
+      if (!p.versaoAtivaId || !p.versoesNegociacao.some((v) => v.versaoId === p.versaoAtivaId)) {
+        p.versaoAtivaId = p.versoesNegociacao[p.versoesNegociacao.length - 1].versaoId;
+      }
     }
   },
 

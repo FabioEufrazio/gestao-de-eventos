@@ -2208,6 +2208,18 @@ window.Aba5Propostas = {
         if (Array.isArray(salva.fluxoCaixa) && p.fluxoCaixa.length === 0) {
           p.fluxoCaixa = salva.fluxoCaixa;
         }
+        // Mantém a versão ativa sincronizada em tempo real com as edições feitas na proposta
+        Store.garantirHistoricoVersoesProposta(p);
+        const verAtiva =
+          (p.versoesNegociacao || []).find((v) => v.versaoId === p.versaoAtivaId) ||
+          (p.versoesNegociacao || [])[p.versoesNegociacao.length - 1];
+        if (verAtiva) {
+          const consolidado = Store.consolidarProposta(p);
+          verAtiva.valorTotalSnapshot = consolidado.custoTotalEvento;
+          verAtiva.dados = Store.extrairSnapshotProposta(p);
+          verAtiva.rotulo = Store.gerarRotuloResumoVersao(p, verAtiva.numero || 1);
+          p.versaoAtivaId = verAtiva.versaoId;
+        }
       }
     }
   },
@@ -3905,42 +3917,22 @@ window.Aba5Propostas = {
           p.versaoAtivaId = anterior.versaoAtivaId;
         }
 
-        // Verifica se houve mudança de valor ou configuração em relação à versão ativa anterior
-        const consolidadoAnt = Store.consolidarProposta(anterior);
-        const mudouNegociacao =
-          Math.abs(consolidadoAtual.custoTotalEvento - consolidadoAnt.custoTotalEvento) > 0.5 ||
-          p.linhaInsumos !== anterior.linhaInsumos ||
-          Number(p.numConvidados) !== Number(anterior.numConvidados) ||
-          Number(p.duracaoHoras) !== Number(anterior.duracaoHoras) ||
-          Number(p.qtdBartenders) !== Number(anterior.qtdBartenders) ||
-          (p.coqueteis || []).length !== (anterior.coqueteis || []).length;
+        Store.garantirHistoricoVersoesProposta(p);
 
-        if (mudouNegociacao) {
-          // Garante que a configuração anterior fique intacta no histórico e cria uma nova versão
-          const proxNum = (p.versoesNegociacao.reduce((max, v) => Math.max(max, Number(v.numero) || 0), 0) || 1) + 1;
-          const novaVerId = 'ver-' + Date.now() + '-' + Math.floor(Math.random() * 1000);
-          p.versoesNegociacao.push({
-            versaoId: novaVerId,
-            numero: proxNum,
-            rotulo: Store.gerarRotuloResumoVersao(p, proxNum),
-            nota: `Revisão ${proxNum} (${new Date().toLocaleDateString('pt-BR')})`,
-            criadoEm: new Date().toISOString(),
-            valorTotalSnapshot: consolidadoAtual.custoTotalEvento,
-            dados: Store.extrairSnapshotProposta(p)
-          });
-          p.versaoAtivaId = novaVerId;
-        } else {
-          // Atualiza os dados da versão ativa atual
-          const verAtiva =
-            p.versoesNegociacao.find((v) => v.versaoId === p.versaoAtivaId) ||
-            p.versoesNegociacao[p.versoesNegociacao.length - 1];
-          if (verAtiva) {
-            verAtiva.rotulo = Store.gerarRotuloResumoVersao(p, verAtiva.numero || 1);
-            verAtiva.valorTotalSnapshot = consolidadoAtual.custoTotalEvento;
-            verAtiva.dados = Store.extrairSnapshotProposta(p);
-            p.versaoAtivaId = verAtiva.versaoId;
-          }
+        // Salva as alterações diretamente dentro da versão ativa atual (sem criar nova versão automática)
+        const verAtiva =
+          p.versoesNegociacao.find((v) => v.versaoId === p.versaoAtivaId) ||
+          p.versoesNegociacao[p.versoesNegociacao.length - 1];
+        if (verAtiva) {
+          const idxVer = p.versoesNegociacao.indexOf(verAtiva);
+          const numSequencial = idxVer >= 0 ? idxVer + 1 : verAtiva.numero || 1;
+          verAtiva.numero = numSequencial;
+          verAtiva.rotulo = Store.gerarRotuloResumoVersao(p, numSequencial);
+          verAtiva.valorTotalSnapshot = consolidadoAtual.custoTotalEvento;
+          verAtiva.dados = Store.extrairSnapshotProposta(p);
+          p.versaoAtivaId = verAtiva.versaoId;
         }
+        Store.renumerarVersoesProposta(p);
 
         p.atualizadoEm = new Date().toISOString();
         const copia = JSON.parse(JSON.stringify(p));
@@ -3981,11 +3973,12 @@ window.Aba5Propostas = {
     Store.save();
     this.atualizarSnapshotReferencia();
     this.render();
-    const qtdVer = Array.isArray(p.versoesNegociacao) ? p.versoesNegociacao.length : 1;
+    const verAtivaObj = Array.isArray(p.versoesNegociacao)
+      ? p.versoesNegociacao.find((v) => v.versaoId === p.versaoAtivaId)
+      : null;
+    const numVerAtiva = verAtivaObj ? verAtivaObj.numero : 1;
     App.mostrarToast(
-      qtdVer > 1
-        ? `Proposta salva! Versão anterior mantida no histórico (${qtdVer} versões salvas nesta proposta).`
-        : `Proposta "${p.nomeEvento}" (${p.codigo}) salva com sucesso!`
+      `Proposta "${p.nomeEvento}" (${p.codigo}) salva na versão v${numVerAtiva} com sucesso!`
     );
     return true;
   },
@@ -5034,9 +5027,9 @@ window.Aba5Propostas = {
         verAtiva.rotulo = Store.gerarRotuloResumoVersao(p, verAtiva.numero || idxAtiva + 1);
       }
 
-      // Calcula o próximo número sequencial de versão (ex.: v1 -> v2)
-      const proxNumero =
-        p.versoesNegociacao.reduce((max, v, i) => Math.max(max, Number(v.numero) || i + 1), 0) + 1;
+      // Calcula o próximo número sequencial de versão (ex.: v1 -> v2 -> v3)
+      Store.renumerarVersoesProposta(p);
+      const proxNumero = p.versoesNegociacao.length + 1;
       const novaVerId = Store.gerarId ? Store.gerarId('ver') : 'ver-' + Date.now() + '-' + Math.floor(Math.random() * 1000);
 
       // Clona os dados atuais para a nova versão
@@ -5053,6 +5046,7 @@ window.Aba5Propostas = {
 
       p.versoesNegociacao.push(novaVersaoObj);
       p.versaoAtivaId = novaVerId;
+      Store.renumerarVersoesProposta(p);
       p.atualizadoEm = new Date().toISOString();
 
       // Salva no Store para persistência imediata
@@ -5173,6 +5167,7 @@ window.Aba5Propostas = {
     }
 
     p.versoesNegociacao = versoes.filter((v) => v.versaoId !== versaoId);
+    Store.renumerarVersoesProposta(p);
     if (p.versaoAtivaId === versaoId) {
       const ultima = p.versoesNegociacao[p.versoesNegociacao.length - 1];
       if (ultima) {
