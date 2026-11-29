@@ -56,6 +56,7 @@ window.Aba4Clientes = {
                 <th><div class="flex items-center gap-1.5"><i data-lucide="mail" class="w-3.5 h-3.5"></i> E-mail</div></th>
                 <th><div class="flex items-center gap-1.5"><i data-lucide="file-text" class="w-3.5 h-3.5"></i> Observações / Preferências</div></th>
                 <th><div class="flex items-center gap-1.5"><i data-lucide="folder-kanban" class="w-3.5 h-3.5"></i> Propostas / Eventos</div></th>
+                <th><div class="flex items-center gap-1.5"><i data-lucide="check-square" class="w-3.5 h-3.5"></i> Tarefas & Prazos</div></th>
                 <th class="text-right"><div class="flex items-center justify-end gap-1.5"><i data-lucide="sliders" class="w-3.5 h-3.5"></i> Ações</div></th>
               </tr>
             </thead>
@@ -87,7 +88,7 @@ window.Aba4Clientes = {
     if (!clientes || clientes.length === 0) {
       return `
         <tr>
-          <td colspan="6" class="text-center py-12 text-slate-400">
+          <td colspan="7" class="text-center py-12 text-slate-400">
             <div class="flex flex-col items-center justify-center gap-2">
               <i data-lucide="users" class="w-10 h-10 text-slate-300"></i>
               <p class="text-sm font-medium text-slate-600">Nenhum cliente encontrado.</p>
@@ -117,6 +118,9 @@ window.Aba4Clientes = {
             return `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold border ${cor}" title="${pr.codigo || ''} • ${pr.nomeEvento || ''}: ${st}">${pr.codigo || 'PROP'}: ${st}</span>`;
           })
           .join('');
+
+        const tarefasCli = (Store.state.tarefas || []).filter((t) => t.clienteId === c.id);
+        const tarefasPendentes = tarefasCli.filter((t) => t.status !== 'CONCLUIDA');
 
         return `
           <tr>
@@ -152,8 +156,43 @@ window.Aba4Clientes = {
                 }
               </div>
             </td>
+            <td>
+              <div class="flex flex-col items-start gap-1">
+                <button
+                  type="button"
+                  onclick="Aba4Clientes.verTarefasDoCliente('${c.id}')"
+                  class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold transition-all ${
+                    tarefasPendentes.length > 0
+                      ? 'bg-amber-50 text-amber-800 hover:bg-amber-100 border border-amber-300 shadow-2xs cursor-pointer'
+                      : tarefasCli.length > 0
+                      ? 'bg-emerald-50 text-emerald-800 hover:bg-emerald-100 border border-emerald-200 cursor-pointer'
+                      : 'bg-slate-100 text-slate-500 hover:bg-slate-200 border border-slate-200 cursor-pointer'
+                  }"
+                  title="Ver todas as tarefas deste cliente"
+                >
+                  <i data-lucide="${tarefasPendentes.length > 0 ? 'clock' : 'check-circle-2'}" class="w-3.5 h-3.5"></i>
+                  <span>${tarefasCli.length} ${tarefasCli.length === 1 ? 'tarefa' : 'tarefas'} ${tarefasPendentes.length > 0 ? `(${tarefasPendentes.length} pend.)` : ''}</span>
+                </button>
+                <button
+                  type="button"
+                  onclick="Aba4Clientes.adicionarTarefaCliente('${c.id}')"
+                  class="text-[11px] font-semibold text-blue-600 hover:text-blue-800 hover:underline flex items-center gap-0.5 cursor-pointer"
+                >
+                  <i data-lucide="plus" class="w-3 h-3"></i>
+                  <span>Nova Tarefa</span>
+                </button>
+              </div>
+            </td>
             <td class="text-right whitespace-nowrap">
               <div class="inline-flex items-center gap-1">
+                <button
+                  type="button"
+                  onclick="Aba4Clientes.verTarefasDoCliente('${c.id}')"
+                  class="p-1.5 text-slate-600 hover:text-amber-600 hover:bg-amber-50 rounded-lg transition"
+                  title="Tarefas e Lembretes do Cliente"
+                >
+                  <i data-lucide="check-square" class="w-4 h-4 text-amber-600"></i>
+                </button>
                 <button
                   type="button"
                   onclick="Aba4Clientes.verPropostasDoCliente('${c.id}')"
@@ -365,6 +404,161 @@ window.Aba4Clientes = {
     Store.excluirClienteComIntegridade(id);
     this.render();
     App.mostrarToast('Cliente excluído e propostas atualizadas.');
+  },
+
+  /**
+   * Abre o modal com todas as tarefas e atividades vinculadas a este cliente específico
+   */
+  verTarefasDoCliente(clienteId) {
+    const cliente = (Store.state.clientes || []).find((c) => c.id === clienteId);
+    if (!cliente) return;
+
+    const tarefasCli = (Store.state.tarefas || []).filter((t) => t.clienteId === clienteId);
+    const hojeStr = typeof AbaAgenda !== 'undefined' ? AbaAgenda.getDataHojeFormatada() : new Date().toISOString().split('T')[0];
+
+    // Ordenar tarefas: pendentes primeiro, vencimento mais próximo primeiro
+    tarefasCli.sort((a, b) => {
+      if (a.status === 'CONCLUIDA' && b.status !== 'CONCLUIDA') return 1;
+      if (a.status !== 'CONCLUIDA' && b.status === 'CONCLUIDA') return -1;
+      const dataA = (a.dataPrazo || '9999-99-99') + ' ' + (a.horaPrazo || '00:00');
+      const dataB = (b.dataPrazo || '9999-99-99') + ' ' + (b.horaPrazo || '00:00');
+      return dataA.localeCompare(dataB);
+    });
+
+    const listaHtml =
+      tarefasCli.length === 0
+        ? `
+        <div class="p-8 text-center bg-slate-50 rounded-xl border border-dashed border-slate-200">
+          <i data-lucide="calendar-plus" class="w-8 h-8 text-slate-300 mx-auto mb-2"></i>
+          <p class="text-xs font-semibold text-slate-600">Nenhuma tarefa cadastrada para este cliente.</p>
+          <p class="text-[11px] text-slate-400 mt-0.5">Adicione lembretes de contato, degustação, envio de contrato ou compras.</p>
+        </div>
+      `
+        : tarefasCli
+            .map((t) => {
+              const concluida = t.status === 'CONCLUIDA';
+              const atrasada = !concluida && t.dataPrazo && t.dataPrazo < hojeStr;
+              const eHoje = !concluida && t.dataPrazo === hojeStr;
+
+              let badgePrazo = '';
+              if (concluida) {
+                badgePrazo = `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">Concluída</span>`;
+              } else if (atrasada) {
+                badgePrazo = `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-50 text-rose-700 border border-rose-200 animate-pulse">Atrasada</span>`;
+              } else if (eHoje) {
+                badgePrazo = `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-50 text-amber-800 border border-amber-300">Hoje</span>`;
+              }
+
+              let dataFormatada = t.dataPrazo;
+              if (t.dataPrazo && t.dataPrazo.includes('-')) {
+                const p = t.dataPrazo.split('-');
+                dataFormatada = `${p[2]}/${p[1]}/${p[0]}`;
+              }
+
+              return `
+              <div class="p-3 rounded-xl border ${
+                atrasada ? 'border-rose-200 bg-rose-50/30' : 'border-slate-200 bg-white'
+              } flex items-start justify-between gap-3 ${concluida ? 'opacity-60 bg-slate-50' : ''}">
+                <div class="flex items-start gap-2.5 min-w-0 flex-1">
+                  <button
+                    type="button"
+                    onclick="Store.toggleConcluirTarefa('${t.id}'); Aba4Clientes.verTarefasDoCliente('${clienteId}'); Aba4Clientes.render();"
+                    class="mt-0.5 w-4 h-4 rounded border ${
+                      concluida
+                        ? 'bg-emerald-600 border-emerald-600 text-white flex items-center justify-center'
+                        : 'border-slate-300 hover:border-blue-500 bg-white'
+                    } transition-all shrink-0 cursor-pointer"
+                    title="${concluida ? 'Reabrir' : 'Concluir'}"
+                  >
+                    ${concluida ? `<i data-lucide="check" class="w-3 h-3"></i>` : ''}
+                  </button>
+
+                  <div class="min-w-0 flex-1">
+                    <div class="flex items-center gap-1.5 flex-wrap">
+                      <span class="text-xs font-bold text-slate-900 ${concluida ? 'line-through text-slate-400' : ''}">${t.titulo}</span>
+                      ${badgePrazo}
+                    </div>
+                    ${t.descricao ? `<p class="text-[11px] text-slate-500 mt-0.5 leading-relaxed">${t.descricao}</p>` : ''}
+                    <div class="flex items-center gap-2 mt-1 text-[10px] text-slate-400">
+                      <span class="flex items-center gap-1"><i data-lucide="calendar" class="w-2.5 h-2.5"></i> Prazo: ${dataFormatada}${t.horaPrazo ? ' às ' + t.horaPrazo : ''}</span>
+                      ${t.propostaCodigo ? `<span class="text-blue-600 font-semibold">• Evento: ${t.propostaCodigo}</span>` : ''}
+                    </div>
+                  </div>
+                </div>
+
+                <div class="flex items-center gap-1 shrink-0">
+                  <button
+                    type="button"
+                    onclick="App.fecharModal(); AbaAgenda.abrirModalTarefa('${t.id}')"
+                    class="p-1 text-slate-400 hover:text-blue-600 rounded transition"
+                    title="Editar"
+                  >
+                    <i data-lucide="pencil" class="w-3.5 h-3.5"></i>
+                  </button>
+                  <button
+                    type="button"
+                    onclick="if (confirm('Excluir esta tarefa?')) { Store.excluirTarefa('${t.id}'); Aba4Clientes.verTarefasDoCliente('${clienteId}'); Aba4Clientes.render(); }"
+                    class="p-1 text-slate-400 hover:text-rose-600 rounded transition"
+                    title="Excluir"
+                  >
+                    <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+                  </button>
+                </div>
+              </div>
+            `;
+            })
+            .join('');
+
+    const modalHtml = `
+      <div class="fixed inset-0 z-50 flex items-center justify-center p-4 modal-backdrop overflow-y-auto" onclick="if(event.target === this) App.fecharModal()">
+        <div class="modal-content max-w-lg w-full bg-white rounded-2xl shadow-2xl border border-slate-200 overflow-hidden animate-in fade-in zoom-in-95 my-8">
+          <div class="px-6 py-4 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
+            <div class="flex items-center gap-2.5">
+              <div class="w-8 h-8 rounded-lg bg-amber-100 text-amber-800 flex items-center justify-center">
+                <i data-lucide="check-square" class="w-4 h-4"></i>
+              </div>
+              <div>
+                <h3 class="text-base font-bold text-slate-900">Tarefas & Lembretes</h3>
+                <p class="text-xs text-slate-500 font-medium">${cliente.nome} • ${cliente.contato || ''}</p>
+              </div>
+            </div>
+            <button onclick="App.fecharModal()" class="text-slate-400 hover:text-slate-600 p-1">
+              <i data-lucide="x" class="w-5 h-5"></i>
+            </button>
+          </div>
+
+          <div class="p-6 space-y-4 max-h-[65vh] overflow-y-auto">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-bold text-slate-700 uppercase tracking-wide">Atividades Programadas (${tarefasCli.length})</span>
+              <button
+                type="button"
+                onclick="App.fecharModal(); AbaAgenda.abrirModalTarefa(null, null, '${clienteId}')"
+                class="btn-primary text-xs py-1 px-2.5"
+              >
+                <i data-lucide="plus" class="w-3.5 h-3.5"></i>
+                <span>+ Nova Tarefa</span>
+              </button>
+            </div>
+
+            <div class="space-y-2">
+              ${listaHtml}
+            </div>
+          </div>
+
+          <div class="px-6 py-3 bg-slate-50 border-t border-slate-200 flex items-center justify-end">
+            <button type="button" onclick="App.fecharModal()" class="btn-secondary text-xs">Fechar</button>
+          </div>
+        </div>
+      </div>
+    `;
+
+    App.abrirModal(modalHtml);
+  },
+
+  adicionarTarefaCliente(clienteId) {
+    if (typeof AbaAgenda !== 'undefined') {
+      AbaAgenda.abrirModalTarefa(null, null, clienteId);
+    }
   }
 };
 

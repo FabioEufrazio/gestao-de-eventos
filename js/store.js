@@ -952,7 +952,25 @@ const INITIAL_MOCK_DATA = {
     { id: 'ut-15', descricao: 'Potes Organizadores de Frutas e Guarnições', categoria: 'Corte & Mise en Place', quantidadeBase: 3, porBartender: true, unidade: 'un', observacoes: 'Com tampa higiênica' }
   ],
 
-  checklistsUtensilios: {}
+  checklistsUtensilios: {},
+
+  tarefas: [
+    {
+      id: 'tar-demo-1',
+      titulo: 'Confirmar lista de compras para Casamento',
+      descricao: 'Verificar disponibilidade de morangos frescos e gelo escama',
+      dataPrazo: new Date().toISOString().split('T')[0],
+      horaPrazo: '15:00',
+      prioridade: 'ALTA',
+      status: 'PENDENTE',
+      clienteId: 'cli-001',
+      clienteNome: 'Juliana Martins & Pedro',
+      propostaId: 'prop-001',
+      propostaCodigo: 'PROP-2026-01',
+      criadoEm: new Date().toISOString(),
+      concluidoEm: null
+    }
+  ]
 };
 
 window.Store = {
@@ -1022,6 +1040,7 @@ window.Store = {
     if (!Array.isArray(this.state.drinques)) this.state.drinques = [];
     if (!Array.isArray(this.state.clientes)) this.state.clientes = [];
     if (!Array.isArray(this.state.propostas)) this.state.propostas = [];
+    if (!Array.isArray(this.state.tarefas)) this.state.tarefas = [];
 
     if (!this.state.checklists || typeof this.state.checklists !== 'object' || Array.isArray(this.state.checklists)) {
       this.state.checklists = {};
@@ -1235,8 +1254,10 @@ window.Store = {
           clienteId: p.clienteId && clienteIds.has(p.clienteId) ? p.clienteId : '',
           numConvidados: Number.isFinite(conv) && conv >= 1 ? Math.round(conv) : 100,
           duracaoHoras: Number.isFinite(dur) && dur >= 0.5 ? dur : 5,
+          horaInicio: String(p.horaInicio || '').trim(),
+          horaTermino: String(p.horaTermino || '').trim(),
           qtdBartenders: bartResolvido,
-          linhaInsumos: ['A', 'B', 'C'].includes(p.linhaInsumos) ? p.linhaInsumos : 'A',
+          linhaInsumos: ['A', 'B', 'C', 'M'].includes(p.linhaInsumos) ? p.linhaInsumos : 'A',
           coqueteis: Array.isArray(p.coqueteis)
             ? p.coqueteis.filter((c) => c && drinqueIds.has(c.drinqueId))
             : [],
@@ -1324,33 +1345,33 @@ window.Store = {
         prop.escalacaoBebidas = {};
       }
 
-      const linhaProp = ['A', 'B', 'C'].includes(prop.linhaInsumos) ? prop.linhaInsumos : 'A';
+      const linhaProp = ['A', 'B', 'C', 'M'].includes(prop.linhaInsumos) ? prop.linhaInsumos : 'A';
+      const linhaBasePadrao = linhaProp === 'M' ? 'B' : linhaProp;
       const gruposUsados = this.getGruposBebidasDosCoqueteis(prop);
 
       gruposUsados.forEach((grupo) => {
         // Se a proposta já possui uma marca registrada (congelada ou personalizada):
-        // Se ela pertencer a outra linha diferente da proposta (ex: proposta duplicada que mudou de linha),
-        // remove para sincronizar com os titulares da linha atual
+        // Só remove se o insumo foi efetivamente excluído do catálogo (preserva mesclas entre linhas)
         const idExistente = prop.escalacaoBebidas[grupo];
         if (idExistente) {
           const insExistente = (this.state.insumos || []).find((i) => i.id === idExistente);
-          if (insExistente && !insExistente.semLinha && insExistente.linha !== linhaProp) {
+          if (!insExistente) {
             delete prop.escalacaoBebidas[grupo];
           }
         }
 
         if (prop.escalacaoBebidas[grupo]) return;
 
-        // Se for Vodka:
-        // Mantém rigorosamente a vodka que era titular histórica na linha da proposta:
+        // Se for Vodka sem escalação prévia:
+        // Mantém titular da linha base da proposta:
         // Linha A -> ins-vodka-a (Vodka Absolut)
-        // Linha B -> ins-vodka-b (Vodka Smirnoff Red)
+        // Linha B / M -> ins-vodka-b (Vodka Smirnoff Red / Skyy)
         // Linha C -> ins-vodka-c (Vodka Orloff / Kadov)
         if (grupo.toLowerCase() === 'vodka') {
           const vodkaHistorica =
-            linhaProp === 'B'
+            linhaBasePadrao === 'B'
               ? 'ins-vodka-b'
-              : linhaProp === 'C'
+              : linhaBasePadrao === 'C'
               ? 'ins-vodka-c'
               : 'ins-vodka-a';
           const existe = (this.state.insumos || []).some((i) => i.id === vodkaHistorica);
@@ -1361,7 +1382,7 @@ window.Store = {
         }
 
         // Para os demais grupos (Gin, Rum, Cachaça etc.): congela a marca titular da linha
-        const resolvido = this.resolverInsumoPorLinha({ grupoGenerico: grupo }, linhaProp, prop.escalacaoBebidas);
+        const resolvido = this.resolverInsumoPorLinha({ grupoGenerico: grupo }, linhaBasePadrao, prop.escalacaoBebidas);
         if (resolvido && resolvido.id) {
           prop.escalacaoBebidas[grupo] = resolvido.id;
         }
@@ -1561,6 +1582,26 @@ window.Store = {
       }
     });
 
+    // Sanitizar e estruturar tarefas
+    if (!Array.isArray(this.state.tarefas)) this.state.tarefas = [];
+    this.state.tarefas = this.state.tarefas
+      .filter((t) => t && typeof t === 'object' && t.id && t.titulo)
+      .map((t) => ({
+        id: String(t.id),
+        titulo: String(t.titulo || '').trim(),
+        descricao: String(t.descricao || '').trim(),
+        dataPrazo: String(t.dataPrazo || '').trim(),
+        horaPrazo: String(t.horaPrazo || '').trim(),
+        prioridade: ['ALTA', 'MEDIA', 'BAIXA'].includes(t.prioridade) ? t.prioridade : 'MEDIA',
+        status: t.status === 'CONCLUIDA' ? 'CONCLUIDA' : 'PENDENTE',
+        clienteId: String(t.clienteId || '').trim(),
+        clienteNome: String(t.clienteNome || '').trim(),
+        propostaId: String(t.propostaId || '').trim(),
+        propostaCodigo: String(t.propostaCodigo || '').trim(),
+        criadoEm: t.criadoEm || new Date().toISOString(),
+        concluidoEm: t.concluidoEm || null
+      }));
+
     if (alterou) {
       this.save();
     }
@@ -1649,6 +1690,8 @@ window.Store = {
       JSON.stringify({
         nomeEvento: p.nomeEvento || '',
         dataEvento: p.dataEvento || '',
+        horaInicio: p.horaInicio || '',
+        horaTermino: p.horaTermino || '',
         localEvento: p.localEvento || '',
         numConvidados: Number(p.numConvidados) || 100,
         duracaoHoras: Number(p.duracaoHoras) || 6,
@@ -1700,6 +1743,8 @@ window.Store = {
     const snap = JSON.parse(JSON.stringify(snapshotDados));
     propostaAlvo.nomeEvento = snap.nomeEvento ?? propostaAlvo.nomeEvento;
     propostaAlvo.dataEvento = snap.dataEvento ?? propostaAlvo.dataEvento;
+    propostaAlvo.horaInicio = snap.horaInicio ?? propostaAlvo.horaInicio ?? '';
+    propostaAlvo.horaTermino = snap.horaTermino ?? propostaAlvo.horaTermino ?? '';
     propostaAlvo.localEvento = snap.localEvento ?? propostaAlvo.localEvento;
     propostaAlvo.numConvidados = Number(snap.numConvidados) || 100;
     propostaAlvo.duracaoHoras = Number(snap.duracaoHoras) || 6;
@@ -2293,16 +2338,13 @@ window.Store = {
     if (grupoAlvo) {
       const grupoLower = grupoAlvo.toLowerCase();
 
-      // 1. Prioridade Máxima: Escalação personalizada definida diretamente nesta proposta
+      // 1. Prioridade Máxima: Escalação personalizada definida diretamente nesta proposta (permite mesclar linhas sob medida)
       if (escalacaoPersonalizada && typeof escalacaoPersonalizada === 'object') {
         const idCustom = escalacaoPersonalizada[grupoAlvo] || escalacaoPersonalizada[grupoLower];
         if (idCustom) {
           const insumoCustom = insumos.find((i) => i.id === idCustom);
           if (insumoCustom) {
-            // Só aceita a marca se ela pertencer à linha da proposta ou for 'Sem Linha'
-            if (insumoCustom.semLinha || insumoCustom.linha === linhaProposta) {
-              return insumoCustom;
-            }
+            return insumoCustom;
           }
         }
       }
@@ -2313,7 +2355,8 @@ window.Store = {
       }
 
       // 2. Prioridade: Candidatos da linha proposta para este grupo genérico
-      const candidatosLinha = this.getCandidatosBebidasPorLinha(grupoAlvo, linhaProposta);
+      const linhaEfetiva = (linhaProposta === 'M' || !['A', 'B', 'C'].includes(linhaProposta)) ? 'B' : linhaProposta;
+      const candidatosLinha = this.getCandidatosBebidasPorLinha(grupoAlvo, linhaEfetiva);
       if (candidatosLinha.length > 0) {
         const escalado = candidatosLinha.find((i) => i.escalado === true);
         return escalado || candidatosLinha[0];
@@ -2377,6 +2420,52 @@ window.Store = {
       const g = (i.grupoGenerico || this.inferirGrupoGenerico(i.descricao, i.categoria) || '').toLowerCase().trim();
       return g === grupoLower;
     });
+  },
+
+  /**
+   * Retorna TODOS os insumos cadastrados para um grupo genérico (Linhas A, B, C e Sem Linha),
+   * ordenados prioritariamente por Linha (A -> B -> C -> Sem Linha) e descrição.
+   * Utilizado para permitir mescla e seleção livre de rótulos entre linhas.
+   */
+  getCandidatosBebidas(grupoGenerico) {
+    if (!grupoGenerico) return [];
+    const grupoLower = String(grupoGenerico).toLowerCase().trim();
+    return (this.state.insumos || [])
+      .filter((i) => {
+        const g = (i.grupoGenerico || this.inferirGrupoGenerico(i.descricao, i.categoria) || '').toLowerCase().trim();
+        return g === grupoLower;
+      })
+      .sort((a, b) => {
+        const pesoLinha = { A: 1, B: 2, C: 3 };
+        const pA = a.semLinha ? 4 : (pesoLinha[a.linha] || 5);
+        const pB = b.semLinha ? 4 : (pesoLinha[b.linha] || 5);
+        if (pA !== pB) return pA - pB;
+        if (a.escalado && !b.escalado) return -1;
+        if (!a.escalado && b.escalado) return 1;
+        return (a.descricao || '').localeCompare(b.descricao || '', 'pt-BR');
+      });
+  },
+
+  /**
+   * Identifica se uma proposta possui bebidas de linhas mescladas (híbrida/sob medida)
+   */
+  isPropostaLinhasMescladas(proposta) {
+    if (!proposta) return false;
+    if (proposta.linhaInsumos === 'M') return true;
+    const escalacao = proposta.escalacaoBebidas;
+    if (!escalacao || typeof escalacao !== 'object') return false;
+    const insumos = this.state.insumos || [];
+    const linhaBase = proposta.linhaInsumos || 'A';
+    const ids = Object.values(escalacao).filter(Boolean);
+    if (ids.length === 0) return false;
+    const linhasEncontradas = new Set();
+    ids.forEach((id) => {
+      const ins = insumos.find((i) => i.id === id);
+      if (ins && !ins.semLinha && ins.linha) {
+        linhasEncontradas.add(ins.linha);
+      }
+    });
+    return linhasEncontradas.size > 1 || (linhaBase && linhasEncontradas.size === 1 && !linhasEncontradas.has(linhaBase));
   },
 
   /**
@@ -2944,6 +3033,23 @@ window.Store = {
   },
 
   /**
+   * Registra a última modificação de uma proposta e a move para o topo da lista de propostas recentes
+   */
+  registrarModificacaoProposta(propostaId, salvar = false) {
+    if (!propostaId || !Array.isArray(this.state.propostas)) return;
+    const idx = this.state.propostas.findIndex((x) => x.id === propostaId);
+    if (idx >= 0) {
+      const prop = this.state.propostas[idx];
+      prop.atualizadoEm = new Date().toISOString();
+      if (idx > 0) {
+        this.state.propostas.splice(idx, 1);
+        this.state.propostas.unshift(prop);
+      }
+      if (salvar) this.save();
+    }
+  },
+
+  /**
    * Adiciona anotação com data e hora na Linha do Tempo da proposta
    */
   adicionarAnotacaoTimeline(propostaId, texto) {
@@ -2959,6 +3065,7 @@ window.Store = {
     };
 
     p.timelineNegociacao.unshift(item);
+    this.registrarModificacaoProposta(propostaId);
     this.save();
     return item;
   },
@@ -2975,6 +3082,7 @@ window.Store = {
 
     item.texto = novoTexto.trim();
     item.editadoEm = new Date().toISOString();
+    this.registrarModificacaoProposta(propostaId);
     this.save();
     return true;
   },
@@ -2990,6 +3098,7 @@ window.Store = {
     if (idx === -1) return false;
 
     p.timelineNegociacao.splice(idx, 1);
+    this.registrarModificacaoProposta(propostaId);
     this.save();
     return true;
   },
@@ -3015,6 +3124,7 @@ window.Store = {
     };
 
     p.fluxoCaixa.unshift(item);
+    this.registrarModificacaoProposta(propostaId);
     this.save();
     return item;
   },
@@ -3038,6 +3148,7 @@ window.Store = {
     if (dados.dataHora) item.dataHora = dados.dataHora;
     if (dados.formaPagamento) item.formaPagamento = dados.formaPagamento;
 
+    this.registrarModificacaoProposta(propostaId);
     this.save();
     return true;
   },
@@ -3053,8 +3164,72 @@ window.Store = {
     if (idx === -1) return false;
 
     p.fluxoCaixa.splice(idx, 1);
+    this.registrarModificacaoProposta(propostaId);
     this.save();
     return true;
+  },
+
+  /**
+   * ==========================================
+   * MÉTODOS DE TAREFAS, AGENDAS E PRAZOS
+   * ==========================================
+   */
+
+  salvarTarefa(tarefa) {
+    if (!tarefa || !tarefa.titulo || !tarefa.dataPrazo) return null;
+    if (!Array.isArray(this.state.tarefas)) this.state.tarefas = [];
+
+    const dados = {
+      id: tarefa.id || 'tar-' + Date.now(),
+      titulo: String(tarefa.titulo || '').trim(),
+      descricao: String(tarefa.descricao || '').trim(),
+      dataPrazo: String(tarefa.dataPrazo || '').trim(),
+      horaPrazo: String(tarefa.horaPrazo || '').trim(),
+      prioridade: ['ALTA', 'MEDIA', 'BAIXA'].includes(tarefa.prioridade) ? tarefa.prioridade : 'MEDIA',
+      status: tarefa.status === 'CONCLUIDA' ? 'CONCLUIDA' : 'PENDENTE',
+      clienteId: String(tarefa.clienteId || '').trim(),
+      clienteNome: String(tarefa.clienteNome || '').trim(),
+      propostaId: String(tarefa.propostaId || '').trim(),
+      propostaCodigo: String(tarefa.propostaCodigo || '').trim(),
+      criadoEm: tarefa.criadoEm || new Date().toISOString(),
+      concluidoEm: tarefa.status === 'CONCLUIDA' ? (tarefa.concluidoEm || new Date().toISOString()) : null
+    };
+
+    if (tarefa.id) {
+      const idx = this.state.tarefas.findIndex((t) => t.id === tarefa.id);
+      if (idx >= 0) {
+        this.state.tarefas[idx] = { ...this.state.tarefas[idx], ...dados };
+      } else {
+        this.state.tarefas.unshift(dados);
+      }
+    } else {
+      this.state.tarefas.unshift(dados);
+    }
+
+    this.save();
+    return dados;
+  },
+
+  excluirTarefa(id) {
+    if (!id || !Array.isArray(this.state.tarefas)) return false;
+    const tamAntes = this.state.tarefas.length;
+    this.state.tarefas = this.state.tarefas.filter((t) => t.id !== id);
+    if (this.state.tarefas.length !== tamAntes) {
+      this.save();
+      return true;
+    }
+    return false;
+  },
+
+  toggleConcluirTarefa(id) {
+    if (!id || !Array.isArray(this.state.tarefas)) return null;
+    const t = this.state.tarefas.find((x) => x.id === id);
+    if (!t) return null;
+
+    t.status = t.status === 'CONCLUIDA' ? 'PENDENTE' : 'CONCLUIDA';
+    t.concluidoEm = t.status === 'CONCLUIDA' ? new Date().toISOString() : null;
+    this.save();
+    return t;
   },
 
   /**

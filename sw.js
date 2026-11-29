@@ -1,10 +1,11 @@
-const CACHE_NAME = 'gestao-eventos-cache-v50';
+const CACHE_NAME = 'gestao-eventos-cache-v65';
 const ASSETS_TO_CACHE = [
   './',
   './index.html',
   './css/styles.css',
   './js/firebase-service.js',
   './js/store.js',
+  './js/aba-agenda.js',
   './js/aba1-insumos.js',
   './js/aba2-servicos.js',
   './js/aba3-drinques.js',
@@ -22,7 +23,7 @@ const ASSETS_TO_CACHE = [
 self.addEventListener('install', (event) => {
   event.waitUntil(
     caches.open(CACHE_NAME).then((cache) => {
-      return cache.addAll(ASSETS_TO_CACHE).catch(() => {});
+      return cache.addAll(ASSETS_TO_CACHE).catch(() => { });
     })
   );
   self.skipWaiting();

@@ -6,10 +6,7 @@ window.Aba7Utensilios = {
   modoAmbiente: 'GLOBAL', // 'GLOBAL' | 'EVENTO'
   propostaSelecionadaId: null,
   filtroTexto: '',
-  filtroCategoria: 'TODAS',
   filtroStatus: 'TODOS',
-  categoriaEditandoIdx: null,
-  retornoModalUtensilio: null, // Guarda rascunho caso abra o gerenciador de categorias de dentro do modal de utensílio
 
   esc(valor) {
     return String(valor ?? '')
@@ -20,18 +17,22 @@ window.Aba7Utensilios = {
       .replace(/'/g, '&#39;');
   },
 
-  obterCategorias() {
-    if (!Array.isArray(Store.state.categoriasUtensilios) || Store.state.categoriasUtensilios.length === 0) {
-      Store.state.categoriasUtensilios = [
-        'Preparo & Barware',
-        'Bar & Balcão',
-        'Corte & Mise en Place',
-        'Térmicos & Armazenamento',
-        'Acessórios & Apoio',
-        'Outros'
-      ];
-    }
-    return Store.state.categoriasUtensilios;
+  classificarSituacaoItem(it, campoNecessario = 'quantidade') {
+    const nec = Math.max(1, Math.round(Number(it[campoNecessario]) || 1));
+    const tenho = it.qtdTenho !== undefined ? Math.max(0, Math.round(Number(it.qtdTenho) || 0)) : nec;
+
+    if (tenho === 0) return 3; // 3º: Itens zerados / faltam tudo
+    if (tenho < nec || Boolean(it.pendente)) return 2; // 2º: Itens incompletos / falta completar
+    return 1; // 1º: Itens completos
+  },
+
+  ordenarPorSituacao(itens, campoNecessario = 'quantidade') {
+    return [...(itens || [])].sort((a, b) => {
+      const catA = this.classificarSituacaoItem(a, campoNecessario);
+      const catB = this.classificarSituacaoItem(b, campoNecessario);
+      if (catA !== catB) return catA - catB;
+      return (a.descricao || '').localeCompare(b.descricao || '', 'pt-BR');
+    });
   },
 
   sincronizarSelecaoProposta() {
@@ -83,15 +84,14 @@ window.Aba7Utensilios = {
     const campoNec = modo === 'GLOBAL' ? 'quantidadeBase' : 'quantidade';
 
     return (itens || []).filter((it) => {
-      if (this.filtroCategoria !== 'TODAS' && it.categoria !== this.filtroCategoria) return false;
-
       const nec = Math.max(1, Number(it[campoNec]) || 1);
       const tenho = it.qtdTenho !== undefined ? Math.max(0, Number(it.qtdTenho) || 0) : nec;
       const faltaQtd = tenho < nec;
       const pendenteGeral = Boolean(it.pendente) || faltaQtd;
 
       if (this.filtroStatus === 'PENDENTES_GERAL' && !pendenteGeral) return false;
-      if (this.filtroStatus === 'FALTA_COMPLETAR' && !faltaQtd) return false;
+      if (this.filtroStatus === 'FALTA_COMPLETAR' && !(tenho > 0 && (faltaQtd || it.pendente))) return false;
+      if (this.filtroStatus === 'ZERADOS' && tenho !== 0) return false;
       if (this.filtroStatus === 'MARCADOS_PENDENTE' && !it.pendente) return false;
       if (this.filtroStatus === 'COMPLETOS' && pendenteGeral) return false;
 
@@ -106,9 +106,8 @@ window.Aba7Utensilios = {
 
       if (termo) {
         const matchDesc = (it.descricao || '').toLowerCase().includes(termo);
-        const matchCat = (it.categoria || '').toLowerCase().includes(termo);
         const matchObs = (it.observacoes || '').toLowerCase().includes(termo);
-        if (!matchDesc && !matchCat && !matchObs) return false;
+        if (!matchDesc && !matchObs) return false;
       }
 
       return true;
@@ -121,11 +120,6 @@ window.Aba7Utensilios = {
 
     this.sincronizarSelecaoProposta();
 
-    const categoriasDisponiveis = this.obterCategorias();
-    if (this.filtroCategoria !== 'TODAS' && !categoriasDisponiveis.includes(this.filtroCategoria)) {
-      this.filtroCategoria = 'TODAS';
-    }
-
     const propostas = Store.state.propostas || [];
     const utensiliosGlobais = Store.state.utensiliosPadrao || [];
     const proposta = propostas.find((p) => p.id === this.propostaSelecionadaId) || null;
@@ -137,51 +131,22 @@ window.Aba7Utensilios = {
         <div>
           <div class="flex items-center gap-2 text-blue-700 text-xs font-semibold uppercase tracking-wider mb-1">
             <i data-lucide="wrench" class="w-4 h-4"></i>
-            <span>Módulo 07 • Acervo Global & Checklists de Equipamentos de Bar</span>
+            <span>Módulo 08 • Acervo Global & Checklists de Equipamentos de Bar</span>
           </div>
           <h1 class="text-2xl font-bold text-slate-900">Utensílios & Equipamentos de Bar</h1>
           <p class="text-sm text-slate-500 mt-0.5">
-            Cadastre seus utensílios fixos no <strong>Ambiente Global</strong>, importe para cada proposta e controle o que está completo, pendente ou precisa completar.
+            Cadastre seus utensílios fixos no <strong>Ambiente Global</strong>, importe para cada proposta e controle o que está completo, incompleto ou zerado.
           </p>
         </div>
 
         <div class="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onclick="Aba7Utensilios.abrirModalCategorias()"
-            class="btn-secondary"
-            title="Criar, renomear ou excluir categorias de utensílios"
-          >
-            <i data-lucide="tags" class="w-4 h-4 text-blue-600"></i>
-            <span>Categorias</span>
-          </button>
-
           ${
             isGlobal
               ? `
             <button
               type="button"
-              onclick="Aba7Utensilios.abrirModalImportarParaProposta()"
-              class="btn-secondary border-indigo-300 bg-indigo-50/80 text-indigo-900 hover:bg-indigo-100"
-              title="Importar utensílios do Ambiente Global para uma Proposta específica"
-            >
-              <i data-lucide="import" class="w-4 h-4 text-indigo-700"></i>
-              <span>Importar p/ Proposta</span>
-            </button>
-
-            <button
-              type="button"
-              onclick="Aba7Utensilios.exportarUtensiliosExcel()"
-              class="btn-secondary"
-            >
-              <i data-lucide="file-spreadsheet" class="w-4 h-4 text-emerald-600"></i>
-              <span>Excel / CSV</span>
-            </button>
-
-            <button
-              type="button"
               onclick="Aba7Utensilios.exportarUtensiliosPdf()"
-              class="btn-secondary"
+              class="btn-secondary py-2 px-3.5 text-xs font-bold"
               title="Imprimir relação do Acervo Global em PDF"
             >
               <i data-lucide="printer" class="w-4 h-4 text-slate-700"></i>
@@ -191,7 +156,7 @@ window.Aba7Utensilios = {
             <button
               type="button"
               onclick="Aba7Utensilios.abrirModalUtensilioGlobal()"
-              class="btn-primary"
+              class="btn-primary py-2 px-4 text-xs font-bold"
             >
               <i data-lucide="plus" class="w-4 h-4"></i>
               <span>+ Novo Utensílio Global</span>
@@ -201,63 +166,18 @@ window.Aba7Utensilios = {
                 ? `
             <button
               type="button"
-              onclick="Aba7Utensilios.abrirModalSalvarNoGlobal('${this.esc(proposta.id)}')"
-              class="btn-secondary border-blue-300 bg-blue-50/80 text-blue-900 hover:bg-blue-100"
-              title="Copiar / Salvar os utensílios desta proposta no Acervo Global permanente"
-            >
-              <i data-lucide="cloud-upload" class="w-4 h-4 text-blue-700"></i>
-              <span>Salvar no Acervo Global</span>
-            </button>
-
-            <button
-              type="button"
-              onclick="Aba7Utensilios.abrirModalImportarParaProposta('${this.esc(proposta.id)}')"
-              class="btn-secondary border-indigo-300 bg-indigo-50/80 text-indigo-900 hover:bg-indigo-100"
-              title="Importar utensílios salvos no Ambiente Global para esta proposta"
-            >
-              <i data-lucide="import" class="w-4 h-4 text-indigo-700"></i>
-              <span>Importar do Global</span>
-            </button>
-
-            <button
-              type="button"
               onclick="Aba7Utensilios.sincronizarComAcervoGlobal()"
-              class="btn-secondary border-emerald-300 bg-emerald-50/80 text-emerald-900 hover:bg-emerald-100"
+              class="btn-secondary border-emerald-300 bg-emerald-50/80 text-emerald-900 hover:bg-emerald-100 py-2 px-3.5 text-xs font-bold"
               title="Puxa e atualiza o saldo disponível (Tenho) de todos os itens com base no Acervo Global"
             >
               <i data-lucide="refresh-cw" class="w-4 h-4 text-emerald-700"></i>
-              <span>Puxar Saldo do Acervo</span>
-            </button>
-
-            ${
-              (Store.state.checklistsUtensilios?.[proposta.id]?.itens?.length || 0) > 0
-                ? `
-            <button
-              type="button"
-              onclick="Aba7Utensilios.abrirModalApagarTudoEvento()"
-              class="btn-secondary border-red-300 bg-red-50/80 text-red-700 hover:bg-red-100"
-              title="Apagar todos os utensílios desta proposta (não afeta o Ambiente Global)"
-            >
-              <i data-lucide="trash-2" class="w-4 h-4 text-red-600"></i>
-              <span>Apagar Tudo</span>
-            </button>
-            `
-                : ''
-            }
-
-            <button
-              type="button"
-              onclick="Aba7Utensilios.exportarUtensiliosExcel()"
-              class="btn-secondary"
-            >
-              <i data-lucide="file-spreadsheet" class="w-4 h-4 text-emerald-600"></i>
-              <span>Excel / CSV</span>
+              <span>Puxar do Acervo Global</span>
             </button>
 
             <button
               type="button"
               onclick="Aba7Utensilios.exportarUtensiliosPdf()"
-              class="btn-secondary border-blue-200 bg-blue-50/70 text-blue-800"
+              class="btn-secondary border-blue-200 bg-blue-50/70 text-blue-800 py-2 px-3.5 text-xs font-bold"
               title="Gera o Checklist de Utensílios do Evento em PDF"
             >
               <i data-lucide="printer" class="w-4 h-4"></i>
@@ -267,7 +187,7 @@ window.Aba7Utensilios = {
             <button
               type="button"
               onclick="Aba7Utensilios.abrirModalUtensilio()"
-              class="btn-primary"
+              class="btn-primary py-2 px-4 text-xs font-bold"
             >
               <i data-lucide="plus" class="w-4 h-4"></i>
               <span>+ Adicionar Utensílio</span>
@@ -375,29 +295,6 @@ window.Aba7Utensilios = {
                 <span class="text-xs font-semibold px-3 py-2 rounded-xl bg-slate-100 text-slate-700 border border-slate-200">
                   👥 Equipe: <strong>${Store.calcularBartendersProposta(proposta)} bartender(s)</strong>
                 </span>
-                <button
-                  type="button"
-                  onclick="Aba7Utensilios.abrirModalImportarParaProposta('${this.esc(proposta.id)}')"
-                  class="btn-secondary border-indigo-300 bg-indigo-50 text-indigo-800 hover:bg-indigo-100 py-2 px-3 text-xs font-bold"
-                >
-                  <i data-lucide="download" class="w-3.5 h-3.5"></i>
-                  <span>Importar Utensílios do Global</span>
-                </button>
-                ${
-                  (Store.state.checklistsUtensilios?.[proposta.id]?.itens?.length || 0) > 0
-                    ? `
-                  <button
-                    type="button"
-                    onclick="Aba7Utensilios.abrirModalApagarTudoEvento()"
-                    class="btn-secondary border-red-300 bg-red-50 text-red-700 hover:bg-red-100 py-2 px-3 text-xs font-bold"
-                    title="Apagar todos os utensílios desta proposta"
-                  >
-                    <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
-                    <span>Apagar Tudo</span>
-                  </button>
-                `
-                    : ''
-                }
               </div>
             `
                 : ''
@@ -407,9 +304,9 @@ window.Aba7Utensilios = {
             : ''
         }
 
-        <!-- Linha de Busca, Categoria e Status -->
+        <!-- Linha de Busca e Status (Sem Categorias) -->
         <div class="grid grid-cols-1 md:grid-cols-12 gap-3 items-end">
-          <div class="md:col-span-5">
+          <div class="md:col-span-7">
             <label class="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1.5">
               Buscar Utensílio
             </label>
@@ -418,7 +315,7 @@ window.Aba7Utensilios = {
               <input
                 type="text"
                 id="input-busca-utensilios"
-                placeholder="Buscar por nome, categoria ou observações..."
+                placeholder="Buscar por nome ou observações..."
                 value="${this.esc(this.filtroTexto)}"
                 oninput="Aba7Utensilios.atualizarFiltroTexto(this.value)"
                 class="input-minimal pl-9 pr-8"
@@ -436,41 +333,13 @@ window.Aba7Utensilios = {
             </div>
           </div>
 
-          <div class="md:col-span-4">
-            <div class="flex items-center justify-between mb-1.5">
-              <label class="block text-xs font-bold uppercase tracking-wider text-slate-600">
-                Categoria
-              </label>
-              <button
-                type="button"
-                onclick="Aba7Utensilios.abrirModalCategorias()"
-                class="text-[11px] font-semibold text-blue-600 hover:underline flex items-center gap-1"
-              >
-                <i data-lucide="settings-2" class="w-3 h-3"></i>
-                <span>Criar / Editar</span>
-              </button>
-            </div>
-            <select
-              onchange="Aba7Utensilios.filtrarCategoria(this.value)"
-              class="input-minimal"
-            >
-              <option value="TODAS" ${this.filtroCategoria === 'TODAS' ? 'selected' : ''}>Todas as Categorias (${categoriasDisponiveis.length})</option>
-              ${categoriasDisponiveis
-                .map(
-                  (c) =>
-                    `<option value="${this.esc(c)}" ${this.filtroCategoria === c ? 'selected' : ''}>${this.esc(c)}</option>`
-                )
-                .join('')}
-            </select>
-          </div>
-
-          <div class="md:col-span-3">
+          <div class="md:col-span-5">
             <div class="flex items-center justify-between mb-1.5">
               <label class="block text-xs font-bold uppercase tracking-wider text-slate-600">
                 Status / Pendências
               </label>
               ${
-                this.filtroCategoria !== 'TODAS' || this.filtroStatus !== 'TODOS' || this.filtroTexto
+                this.filtroStatus !== 'TODOS' || this.filtroTexto
                   ? `<button type="button" onclick="Aba7Utensilios.limparTodosFiltros()" class="text-[11px] font-semibold text-amber-700 hover:underline">Limpar filtros</button>`
                   : ''
               }
@@ -480,10 +349,10 @@ window.Aba7Utensilios = {
               class="input-minimal"
             >
               <option value="TODOS" ${this.filtroStatus === 'TODOS' ? 'selected' : ''}>Todos os Status</option>
-              <option value="PENDENTES_GERAL" ${this.filtroStatus === 'PENDENTES_GERAL' ? 'selected' : ''}>⚠️ Pendentes ou Falta Completar</option>
-              <option value="FALTA_COMPLETAR" ${this.filtroStatus === 'FALTA_COMPLETAR' ? 'selected' : ''}>🟠 Falta Completar Quantidade (Ex: 1 de 3)</option>
-              <option value="MARCADOS_PENDENTE" ${this.filtroStatus === 'MARCADOS_PENDENTE' ? 'selected' : ''}>⏳ Marcados como Pendente</option>
-              <option value="COMPLETOS" ${this.filtroStatus === 'COMPLETOS' ? 'selected' : ''}>✅ Quantidade Completa (OK)</option>
+              <option value="COMPLETOS" ${this.filtroStatus === 'COMPLETOS' ? 'selected' : ''}>✅ Completos (OK)</option>
+              <option value="FALTA_COMPLETAR" ${this.filtroStatus === 'FALTA_COMPLETAR' ? 'selected' : ''}>🟠 Incompletos / Falta Completar</option>
+              <option value="ZERADOS" ${this.filtroStatus === 'ZERADOS' ? 'selected' : ''}>🔴 Zerados / Em Falta (0 un)</option>
+              <option value="PENDENTES_GERAL" ${this.filtroStatus === 'PENDENTES_GERAL' ? 'selected' : ''}>⚠️ Todos com Pendência ou Falta</option>
               ${
                 !isGlobal
                   ? `
@@ -602,7 +471,6 @@ window.Aba7Utensilios = {
   renderVisaoGlobal() {
     const todos = Store.state.utensiliosPadrao || [];
     const filtrados = this.filtrarListaItens(todos, 'GLOBAL');
-    const categorias = this.obterCategorias();
 
     const itensComPendencia = todos.filter((it) => this.itemPossuiPendencia(it, 'quantidadeBase'));
     const unidadesFaltantes = todos.reduce((acc, it) => {
@@ -613,11 +481,11 @@ window.Aba7Utensilios = {
 
     return `
       <!-- KPIs do Ambiente Global -->
-      <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 mb-5">
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-5">
         <div class="bg-white border border-slate-200 rounded-xl p-4 shadow-xs flex items-center justify-between">
           <div>
             <span class="text-[11px] font-bold uppercase tracking-wider text-slate-500 block">Utensílios no Acervo Global</span>
-            <div class="text-2xl font-extrabold text-slate-900 mt-0.5">${todos.length} <span class="text-xs font-normal text-slate-500">em ${categorias.length} categorias</span></div>
+            <div class="text-2xl font-extrabold text-slate-900 mt-0.5">${todos.length} <span class="text-xs font-normal text-slate-500">cadastrados no acervo base</span></div>
           </div>
           <div class="w-10 h-10 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center">
             <i data-lucide="boxes" class="w-5 h-5"></i>
@@ -658,21 +526,6 @@ window.Aba7Utensilios = {
             <i data-lucide="${itensComPendencia.length > 0 ? 'alert-triangle' : 'check-circle-2'}" class="w-5 h-5"></i>
           </div>
         </div>
-
-        <div class="bg-indigo-50/70 border border-indigo-200 rounded-xl p-4 shadow-xs flex items-center justify-between gap-3">
-          <div>
-            <span class="text-[11px] font-bold uppercase tracking-wider text-indigo-900 block">Usar em um Evento</span>
-            <p class="text-xs text-indigo-800 mt-0.5">Envie os utensílios para uma proposta e ajuste lá a necessidade.</p>
-          </div>
-          <button
-            type="button"
-            onclick="Aba7Utensilios.abrirModalImportarParaProposta()"
-            class="btn-primary bg-indigo-600 hover:bg-indigo-700 py-2 px-3 text-xs font-bold shrink-0"
-          >
-            <i data-lucide="import" class="w-4 h-4"></i>
-            <span>Importar p/ Proposta</span>
-          </button>
-        </div>
       </div>
 
       <!-- Tabela do Ambiente Global -->
@@ -687,25 +540,6 @@ window.Aba7Utensilios = {
               ${filtrados.length} de ${todos.length} exibidos
             </span>
           </div>
-
-          <div class="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              onclick="Aba7Utensilios.abrirModalCategorias()"
-              class="text-xs font-semibold text-slate-600 hover:text-blue-700 hover:underline flex items-center gap-1"
-            >
-              <i data-lucide="tags" class="w-3.5 h-3.5"></i>
-              <span>Gerenciar Categorias</span>
-            </button>
-            <span class="text-slate-300">|</span>
-            <button
-              type="button"
-              onclick="Aba7Utensilios.abrirModalUtensilioGlobal()"
-              class="text-xs font-bold text-blue-700 hover:underline"
-            >
-              + Cadastrar Utensílio Global
-            </button>
-          </div>
         </div>
 
         <div class="overflow-x-auto">
@@ -713,7 +547,6 @@ window.Aba7Utensilios = {
             <thead>
               <tr>
                 <th>Utensílio / Equipamento</th>
-                <th>Categoria</th>
                 <th class="text-center w-44">Qtd. Base Sugerida</th>
                 <th class="text-center w-36" title="Quantas unidades você possui hoje no seu acervo">Tenho no Acervo</th>
                 <th>Status / Pendência</th>
@@ -725,7 +558,7 @@ window.Aba7Utensilios = {
                 if (filtrados.length === 0) {
                   return `
                     <tr>
-                      <td colspan="6" class="text-center py-12 text-slate-400">
+                      <td colspan="5" class="text-center py-12 text-slate-400">
                         <div class="flex flex-col items-center gap-2">
                           <i data-lucide="search-x" class="w-9 h-9 text-slate-300"></i>
                           <p class="text-sm font-semibold text-slate-600">Nenhum utensílio encontrado no Ambiente Global.</p>
@@ -738,34 +571,48 @@ window.Aba7Utensilios = {
                   `;
                 }
 
-                const grupos = {};
-                filtrados.forEach((it) => {
-                  const cat = (it.categoria || 'Outros').trim();
-                  if (!grupos[cat]) grupos[cat] = [];
-                  grupos[cat].push(it);
-                });
+                const ordenados = this.ordenarPorSituacao(filtrados, 'quantidadeBase');
+                const gruposStatus = [
+                  {
+                    codigo: 1,
+                    titulo: '✅ Itens Completos',
+                    corBg: 'bg-emerald-50/90 border-emerald-200',
+                    corDot: 'bg-emerald-600',
+                    corTexto: 'text-emerald-900',
+                    corBadge: 'bg-white border-emerald-200 text-emerald-800',
+                    itens: ordenados.filter((it) => this.classificarSituacaoItem(it, 'quantidadeBase') === 1)
+                  },
+                  {
+                    codigo: 2,
+                    titulo: '🟠 Itens Incompletos / Falta Completar',
+                    corBg: 'bg-amber-50/90 border-amber-200',
+                    corDot: 'bg-amber-500',
+                    corTexto: 'text-amber-950',
+                    corBadge: 'bg-white border-amber-300 text-amber-900',
+                    itens: ordenados.filter((it) => this.classificarSituacaoItem(it, 'quantidadeBase') === 2)
+                  },
+                  {
+                    codigo: 3,
+                    titulo: '🔴 Itens Zerados / Em Falta',
+                    corBg: 'bg-red-50/90 border-red-200',
+                    corDot: 'bg-red-600',
+                    corTexto: 'text-red-950',
+                    corBadge: 'bg-white border-red-200 text-red-800',
+                    itens: ordenados.filter((it) => this.classificarSituacaoItem(it, 'quantidadeBase') === 3)
+                  }
+                ].filter((g) => g.itens.length > 0);
 
-                const catsOrdenadas = Object.keys(grupos).sort((a, b) => {
-                  if (a === 'Outros') return 1;
-                  if (b === 'Outros') return -1;
-                  return a.localeCompare(b, 'pt-BR');
-                });
-
-                return catsOrdenadas
-                  .map((cat) => {
-                    const itensCat = grupos[cat].sort((a, b) =>
-                      (a.descricao || '').localeCompare(b.descricao || '', 'pt-BR')
-                    );
-
-                    const headerCat = `
-                      <tr class="bg-slate-100/90 border-y-2 border-slate-200">
-                        <td colspan="6" class="py-2 px-4">
+                return gruposStatus
+                  .map((grupo) => {
+                    const headerGrupo = `
+                      <tr class="${grupo.corBg} border-y-2">
+                        <td colspan="5" class="py-2 px-4">
                           <div class="flex items-center justify-between">
                             <div class="flex items-center gap-2">
-                              <span class="inline-block w-2.5 h-2.5 rounded-full bg-blue-600"></span>
-                              <span class="text-xs font-bold uppercase tracking-wider text-slate-800">${this.esc(cat)}</span>
-                              <span class="text-[11px] font-semibold text-slate-600 bg-white border border-slate-200 px-2 py-0.5 rounded-full">
-                                ${itensCat.length} ${itensCat.length === 1 ? 'item' : 'itens'}
+                              <span class="inline-block w-2.5 h-2.5 rounded-full ${grupo.corDot}"></span>
+                              <span class="text-xs font-extrabold uppercase tracking-wider ${grupo.corTexto}">${grupo.titulo}</span>
+                              <span class="text-[11px] font-bold ${grupo.corBadge} border px-2 py-0.5 rounded-full shadow-2xs">
+                                ${grupo.itens.length} ${grupo.itens.length === 1 ? 'item' : 'itens'}
                               </span>
                             </div>
                           </div>
@@ -773,7 +620,7 @@ window.Aba7Utensilios = {
                       </tr>
                     `;
 
-                    const linhas = itensCat
+                    const linhas = grupo.itens
                       .map((it) => {
                         const nec = Math.max(1, Math.round(Number(it.quantidadeBase) || 1));
                         const tenho = it.qtdTenho !== undefined ? Math.max(0, Math.round(Number(it.qtdTenho) || 0)) : nec;
@@ -782,7 +629,7 @@ window.Aba7Utensilios = {
                         const fator = temFator ? Math.max(1, Math.round(Number(it.fatorBartender || it.quantidadeBase || 1))) : 0;
 
                         return `
-                          <tr class="${temPendencia ? 'bg-amber-50/30' : ''}">
+                          <tr class="${tenho === 0 ? 'bg-red-50/25' : temPendencia ? 'bg-amber-50/30' : ''}">
                             <td>
                               <div class="font-bold text-slate-900 text-sm">${this.esc(it.descricao)}</div>
                               <div class="flex flex-wrap items-center gap-1.5 mt-1">
@@ -810,11 +657,6 @@ window.Aba7Utensilios = {
                                 }
                               </div>
                             </td>
-                            <td class="whitespace-nowrap">
-                              <span class="text-xs text-slate-600 bg-slate-100 px-2 py-0.5 rounded border border-slate-200">
-                                ${this.esc(it.categoria)}
-                              </span>
-                            </td>
                             <td class="text-center whitespace-nowrap">
                               <div class="inline-flex items-center gap-1">
                                 <input
@@ -835,9 +677,11 @@ window.Aba7Utensilios = {
                                   value="${tenho}"
                                   onchange="Aba7Utensilios.atualizarQtdTenhoGlobal('${this.esc(it.id)}', this.value)"
                                   class="w-16 text-center text-xs font-extrabold rounded-lg py-1 px-1.5 border ${
-                                    tenho < nec
-                                      ? 'bg-amber-50 text-amber-900 border-amber-300'
-                                      : 'bg-white text-slate-800 border-slate-300'
+                                    tenho === 0
+                                      ? 'bg-red-50 text-red-900 border-red-300'
+                                      : tenho < nec
+                                        ? 'bg-amber-50 text-amber-900 border-amber-300'
+                                        : 'bg-white text-slate-800 border-slate-300'
                                   }"
                                 />
                                 <span class="text-xs text-slate-500">${this.esc(it.unidade)}</span>
@@ -848,14 +692,6 @@ window.Aba7Utensilios = {
                             </td>
                             <td class="text-right whitespace-nowrap">
                               <div class="inline-flex items-center gap-1">
-                                <button
-                                  type="button"
-                                  onclick="Aba7Utensilios.abrirModalImportarParaProposta(null, ['${this.esc(it.id)}'])"
-                                  class="p-1.5 rounded text-indigo-600 hover:bg-indigo-50 transition"
-                                  title="Importar este utensílio para uma proposta"
-                                >
-                                  <i data-lucide="import" class="w-4 h-4"></i>
-                                </button>
                                 <button
                                   type="button"
                                   onclick="Aba7Utensilios.abrirModalUtensilioGlobal('${this.esc(it.id)}')"
@@ -887,7 +723,7 @@ window.Aba7Utensilios = {
                       })
                       .join('');
 
-                    return headerCat + linhas;
+                    return headerGrupo + linhas;
                   })
                   .join('');
               })()}
@@ -895,24 +731,14 @@ window.Aba7Utensilios = {
           </table>
         </div>
 
-        <div class="p-4 bg-slate-50/80 border-t border-slate-200 flex flex-col sm:flex-row items-center justify-between gap-3">
-          <div class="flex items-center gap-2.5">
-            <div class="w-8 h-8 rounded-lg bg-blue-100 text-blue-700 flex items-center justify-center shrink-0">
-              <i data-lucide="globe" class="w-4 h-4"></i>
-            </div>
-            <div>
-              <span class="text-xs font-bold text-slate-800 block">Ambiente Global independente de propostas</span>
-              <span class="text-[11px] text-slate-500">Tudo o que você cadastrar aqui fica salvo como matriz para importar em qualquer evento futuro.</span>
-            </div>
+        <div class="p-4 bg-slate-50/80 border-t border-slate-200 flex items-center gap-2.5">
+          <div class="w-8 h-8 rounded-lg bg-blue-100 text-blue-700 flex items-center justify-center shrink-0">
+            <i data-lucide="globe" class="w-4 h-4"></i>
           </div>
-          <button
-            type="button"
-            onclick="Aba7Utensilios.abrirModalUtensilioGlobal()"
-            class="btn-primary py-2 px-4 text-xs font-bold flex items-center gap-1.5 whitespace-nowrap"
-          >
-            <i data-lucide="plus" class="w-4 h-4"></i>
-            <span>+ Novo Utensílio Global</span>
-          </button>
+          <div>
+            <span class="text-xs font-bold text-slate-800 block">Ambiente Global independente de propostas</span>
+            <span class="text-[11px] text-slate-500">Tudo o que você cadastrar aqui fica salvo como matriz para importar em qualquer evento futuro.</span>
+          </div>
         </div>
       </div>
     `;
@@ -1112,54 +938,54 @@ window.Aba7Utensilios = {
             </span>
           </div>
 
-          <div class="flex flex-wrap items-center gap-3">
+          <div class="flex flex-wrap items-center gap-2">
             <button
               type="button"
               onclick="Aba7Utensilios.abrirModalSalvarNoGlobal('${this.esc(proposta.id)}')"
-              class="text-xs font-bold text-blue-700 hover:underline flex items-center gap-1"
+              class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-bold bg-blue-50 text-blue-700 border border-blue-200 hover:bg-blue-100 transition cursor-pointer"
               title="Copiar / Salvar os utensílios desta proposta no Acervo Global permanente"
             >
               <i data-lucide="cloud-upload" class="w-3.5 h-3.5"></i>
               <span>Salvar no Acervo Global</span>
             </button>
-            <span class="text-slate-300">|</span>
+
             <button
               type="button"
               onclick="Aba7Utensilios.abrirModalImportarParaProposta('${this.esc(proposta.id)}')"
-              class="text-xs font-bold text-indigo-700 hover:underline flex items-center gap-1"
+              class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-bold bg-indigo-50 text-indigo-700 border border-indigo-200 hover:bg-indigo-100 transition cursor-pointer"
             >
               <i data-lucide="import" class="w-3.5 h-3.5"></i>
               <span>Importar do Global</span>
             </button>
-            <span class="text-slate-300">|</span>
+
             <button
               type="button"
               onclick="Aba7Utensilios.marcarTodosIda(true)"
-              class="text-xs font-semibold text-blue-700 hover:underline"
+              class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-bold bg-white text-blue-700 border border-blue-200 hover:bg-blue-50 transition cursor-pointer"
             >
-              ✓ Conferir Todos (Ida)
+              <span>✓ Conferir Todos (Ida)</span>
             </button>
-            <span class="text-slate-300">|</span>
+
             <button
               type="button"
               onclick="Aba7Utensilios.marcarTodosVolta(true)"
-              class="text-xs font-semibold text-emerald-700 hover:underline"
+              class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-bold bg-white text-emerald-700 border border-emerald-200 hover:bg-emerald-50 transition cursor-pointer"
             >
-              ✓ Devolver Todos (Volta)
+              <span>✓ Devolver Todos (Volta)</span>
             </button>
-            <span class="text-slate-300">|</span>
+
             <button
               type="button"
               onclick="Aba7Utensilios.desmarcarTodos()"
-              class="text-xs font-semibold text-slate-500 hover:underline"
+              class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-bold bg-white text-slate-600 border border-slate-200 hover:bg-slate-100 transition cursor-pointer"
             >
-              Desmarcar Ida/Volta
+              <span>Desmarcar Ida/Volta</span>
             </button>
-            <span class="text-slate-300">|</span>
+
             <button
               type="button"
               onclick="Aba7Utensilios.abrirModalApagarTudoEvento()"
-              class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-bold bg-red-50 text-red-700 border border-red-200 hover:bg-red-100 transition"
+              class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-bold bg-red-50 text-red-700 border border-red-200 hover:bg-red-100 transition cursor-pointer"
               title="Apagar todos os utensílios desta proposta"
             >
               <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
@@ -1187,54 +1013,61 @@ window.Aba7Utensilios = {
                   return `<tr><td colspan="7" class="text-center py-10 text-slate-400">Nenhum utensílio encontrado para os filtros aplicados.</td></tr>`;
                 }
 
-                const grupos = {};
-                itensFiltrados.forEach((it) => {
-                  const cat = (it.categoria || 'Outros').trim();
-                  if (!grupos[cat]) grupos[cat] = [];
-                  grupos[cat].push(it);
-                });
+                const ordenados = this.ordenarPorSituacao(itensFiltrados, 'quantidade');
+                const gruposStatus = [
+                  {
+                    codigo: 1,
+                    titulo: '✅ Itens Completos',
+                    corBg: 'bg-emerald-50/90 border-emerald-200',
+                    corDot: 'bg-emerald-600',
+                    corTexto: 'text-emerald-900',
+                    corBadge: 'bg-white border-emerald-200 text-emerald-800',
+                    itens: ordenados.filter((it) => this.classificarSituacaoItem(it, 'quantidade') === 1)
+                  },
+                  {
+                    codigo: 2,
+                    titulo: '🟠 Itens Incompletos / Falta Completar',
+                    corBg: 'bg-amber-50/90 border-amber-200',
+                    corDot: 'bg-amber-500',
+                    corTexto: 'text-amber-950',
+                    corBadge: 'bg-white border-amber-300 text-amber-900',
+                    itens: ordenados.filter((it) => this.classificarSituacaoItem(it, 'quantidade') === 2)
+                  },
+                  {
+                    codigo: 3,
+                    titulo: '🔴 Itens Zerados / Em Falta',
+                    corBg: 'bg-red-50/90 border-red-200',
+                    corDot: 'bg-red-600',
+                    corTexto: 'text-red-950',
+                    corBadge: 'bg-white border-red-200 text-red-800',
+                    itens: ordenados.filter((it) => this.classificarSituacaoItem(it, 'quantidade') === 3)
+                  }
+                ].filter((g) => g.itens.length > 0);
 
-                const categorias = Object.keys(grupos).sort((a, b) => {
-                  if (a === 'Outros') return 1;
-                  if (b === 'Outros') return -1;
-                  return a.localeCompare(b, 'pt-BR');
-                });
-
-                return categorias
-                  .map((cat) => {
-                    const itensCat = grupos[cat].sort((a, b) =>
-                      (a.descricao || '').localeCompare(b.descricao || '', 'pt-BR')
-                    );
-
-                    const pendentesCat = itensCat.filter((i) => this.itemPossuiPendencia(i, 'quantidade')).length;
-
-                    const headerCat = `
-                      <tr class="bg-slate-100/90 border-y-2 border-slate-200">
+                return gruposStatus
+                  .map((grupo) => {
+                    const headerGrupo = `
+                      <tr class="${grupo.corBg} border-y-2">
                         <td colspan="7" class="py-2 px-4">
                           <div class="flex flex-wrap items-center justify-between gap-2">
                             <div class="flex items-center gap-2">
-                              <span class="inline-block w-2.5 h-2.5 rounded-full bg-blue-600"></span>
-                              <span class="text-xs font-bold uppercase tracking-wider text-slate-800">${this.esc(cat)}</span>
-                              <span class="text-[11px] font-semibold text-slate-600 bg-white border border-slate-200 px-2 py-0.5 rounded-full shadow-xs">
-                                ${itensCat.length} ${itensCat.length === 1 ? 'item' : 'itens'}
+                              <span class="inline-block w-2.5 h-2.5 rounded-full ${grupo.corDot}"></span>
+                              <span class="text-xs font-extrabold uppercase tracking-wider ${grupo.corTexto}">${grupo.titulo}</span>
+                              <span class="text-[11px] font-bold ${grupo.corBadge} border px-2 py-0.5 rounded-full shadow-2xs">
+                                ${grupo.itens.length} ${grupo.itens.length === 1 ? 'item' : 'itens'}
                               </span>
-                              ${
-                                pendentesCat > 0
-                                  ? `<span class="text-[11px] font-bold text-amber-800 bg-amber-100 border border-amber-300 px-2 py-0.5 rounded-full">${pendentesCat} a completar / pendente</span>`
-                                  : ''
-                              }
                             </div>
-                            <span class="text-[11px] text-slate-500 font-medium">
-                              ${itensCat.filter((i) => i.conferidoIda).length}/${itensCat.length} ida • ${
-                                itensCat.filter((i) => i.conferidoVolta).length
-                              }/${itensCat.length} volta
+                            <span class="text-[11px] text-slate-600 font-semibold">
+                              ${grupo.itens.filter((i) => i.conferidoIda).length}/${grupo.itens.length} ida • ${
+                                grupo.itens.filter((i) => i.conferidoVolta).length
+                              }/${grupo.itens.length} volta
                             </span>
                           </div>
                         </td>
                       </tr>
                     `;
 
-                    const linhasItens = itensCat
+                    const linhasItens = grupo.itens
                       .map((it) => {
                         const nec = Math.max(1, Math.round(Number(it.quantidade) || 1));
                         const tenho = it.qtdTenho !== undefined ? Math.max(0, Math.round(Number(it.qtdTenho) || 0)) : nec;
@@ -1244,11 +1077,13 @@ window.Aba7Utensilios = {
 
                         const rowBg = it.conferidoVolta
                           ? 'bg-emerald-50/40'
-                          : temPendencia
-                            ? 'bg-amber-50/35'
-                            : it.conferidoIda
-                              ? 'bg-blue-50/30'
-                              : '';
+                          : tenho === 0
+                            ? 'bg-red-50/25'
+                            : temPendencia
+                              ? 'bg-amber-50/35'
+                              : it.conferidoIda
+                                ? 'bg-blue-50/30'
+                                : '';
 
                         return `
                           <tr class="${rowBg}">
@@ -1275,9 +1110,6 @@ window.Aba7Utensilios = {
                                 ${this.esc(it.descricao)}
                               </div>
                               <div class="flex flex-wrap items-center gap-1.5 mt-1">
-                                <span class="text-[11px] text-slate-500 bg-slate-100 px-1.5 py-0.5 rounded border border-slate-200/80">
-                                  ${this.esc(it.categoria)}
-                                </span>
                                 <button
                                   type="button"
                                   onclick="Aba7Utensilios.toggleFatorItem('${this.esc(it.id)}')"
@@ -1323,9 +1155,11 @@ window.Aba7Utensilios = {
                                   value="${tenho}"
                                   onchange="Aba7Utensilios.atualizarQtdTenhoEvento('${this.esc(it.id)}', this.value)"
                                   class="w-16 text-center text-xs font-extrabold rounded-lg py-1 px-1.5 border ${
-                                    tenho < nec
-                                      ? 'bg-amber-50 text-amber-900 border-amber-300'
-                                      : 'bg-white text-slate-800 border-slate-300'
+                                    tenho === 0
+                                      ? 'bg-red-50 text-red-900 border-red-300'
+                                      : tenho < nec
+                                        ? 'bg-amber-50 text-amber-900 border-amber-300'
+                                        : 'bg-white text-slate-800 border-slate-300'
                                   }"
                                   title="Quantos você tem disponíveis/separados (Ex: tenho 1 de 3)"
                                 />
@@ -1376,7 +1210,7 @@ window.Aba7Utensilios = {
                       })
                       .join('');
 
-                    return headerCat + linhasItens;
+                    return headerGrupo + linhasItens;
                   })
                   .join('');
               })()}
@@ -1384,52 +1218,14 @@ window.Aba7Utensilios = {
           </table>
         </div>
 
-        <!-- Rodapé da tabela -->
-        <div class="p-4 bg-slate-50/80 border-t border-slate-200 flex flex-col sm:flex-row items-center justify-between gap-3">
-          <div class="flex items-center gap-2.5">
-            <div class="w-8 h-8 rounded-lg bg-blue-100 text-blue-700 flex items-center justify-center shrink-0">
-              <i data-lucide="wrench" class="w-4 h-4"></i>
-            </div>
-            <div>
-              <span class="text-xs font-bold text-slate-800 block">Ajuste livremente a necessidade desta proposta</span>
-              <span class="text-[11px] text-slate-500">Alterações feitas aqui afetam apenas este evento — seu Ambiente Global permanece intacto.</span>
-            </div>
+        <!-- Rodapé informativo da tabela (sem botões redundantes) -->
+        <div class="p-4 bg-slate-50/80 border-t border-slate-200 flex items-center gap-2.5">
+          <div class="w-8 h-8 rounded-lg bg-blue-100 text-blue-700 flex items-center justify-center shrink-0">
+            <i data-lucide="wrench" class="w-4 h-4"></i>
           </div>
-          <div class="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              onclick="Aba7Utensilios.abrirModalApagarTudoEvento()"
-              class="btn-secondary border-red-300 bg-red-50 text-red-700 hover:bg-red-100 py-2 px-3 text-xs font-bold flex items-center gap-1.5"
-              title="Apagar todos os utensílios desta proposta"
-            >
-              <i data-lucide="trash-2" class="w-4 h-4 text-red-600"></i>
-              <span>Apagar Tudo</span>
-            </button>
-            <button
-              type="button"
-              onclick="Aba7Utensilios.abrirModalSalvarNoGlobal('${this.esc(proposta.id)}')"
-              class="btn-secondary border-blue-300 text-blue-900 py-2 px-3 text-xs font-bold flex items-center gap-1.5"
-              title="Salvar os utensílios desta proposta no Acervo Global permanente"
-            >
-              <i data-lucide="cloud-upload" class="w-4 h-4 text-blue-600"></i>
-              <span>Salvar no Acervo Global</span>
-            </button>
-            <button
-              type="button"
-              onclick="Aba7Utensilios.abrirModalImportarParaProposta('${this.esc(proposta.id)}')"
-              class="btn-secondary border-indigo-300 text-indigo-900 py-2 px-3 text-xs font-bold"
-            >
-              <i data-lucide="import" class="w-4 h-4 text-indigo-600"></i>
-              <span>Importar do Global</span>
-            </button>
-            <button
-              type="button"
-              onclick="Aba7Utensilios.abrirModalUtensilio()"
-              class="btn-primary py-2 px-4 text-xs font-bold flex items-center gap-1.5 shadow-sm whitespace-nowrap"
-            >
-              <i data-lucide="plus" class="w-4 h-4"></i>
-              <span>+ Adicionar Utensílio</span>
-            </button>
+          <div>
+            <span class="text-xs font-bold text-slate-800 block">Ajuste livremente a necessidade desta proposta</span>
+            <span class="text-[11px] text-slate-500">Alterações feitas aqui afetam apenas este evento — seu Ambiente Global permanece intacto.</span>
           </div>
         </div>
       </div>
@@ -1460,7 +1256,6 @@ window.Aba7Utensilios = {
 
   limparTodosFiltros() {
     this.filtroTexto = '';
-    this.filtroCategoria = 'TODAS';
     this.filtroStatus = 'TODOS';
     this.render();
   },
@@ -1468,11 +1263,6 @@ window.Aba7Utensilios = {
   selecionarProposta(id) {
     this.propostaSelecionadaId = id;
     this.modoAmbiente = 'EVENTO';
-    this.render();
-  },
-
-  filtrarCategoria(cat) {
-    this.filtroCategoria = cat;
     this.render();
   },
 
@@ -1527,7 +1317,68 @@ window.Aba7Utensilios = {
 
   sincronizarComAcervoGlobal() {
     if (!this.propostaSelecionadaId) return;
-    const total = Store.sincronizarUtensiliosComAcervoGlobal(this.propostaSelecionadaId);
+    const proposta = (Store.state.propostas || []).find((p) => p.id === this.propostaSelecionadaId);
+    const nomeEvento = proposta ? proposta.nomeEvento : 'esta proposta';
+
+    const modalHtml = `
+      <div class="fixed inset-0 z-50 flex items-center justify-center p-4 modal-backdrop overflow-y-auto" onclick="if(event.target === this) App.fecharModal()">
+        <div class="bg-white rounded-2xl max-w-md w-full shadow-2xl border border-slate-100 overflow-hidden my-8">
+          <div class="px-6 py-4 bg-emerald-50 border-b border-emerald-100 flex items-center justify-between">
+            <div class="flex items-center gap-2.5">
+              <div class="w-9 h-9 rounded-xl bg-emerald-100 text-emerald-700 flex items-center justify-center shrink-0">
+                <i data-lucide="refresh-cw" class="w-5 h-5"></i>
+              </div>
+              <div>
+                <h3 class="text-sm font-extrabold text-emerald-950">Puxar do Acervo Global?</h3>
+                <p class="text-[11px] text-emerald-700 font-medium">Atualizar saldos disponíveis em "${this.esc(nomeEvento)}"</p>
+              </div>
+            </div>
+            <button type="button" onclick="App.fecharModal()" class="text-emerald-500 hover:text-emerald-800 p-1">
+              <i data-lucide="x" class="w-5 h-5"></i>
+            </button>
+          </div>
+
+          <div class="p-6 space-y-4">
+            <p class="text-xs text-slate-700 leading-relaxed">
+              Deseja atualizar a coluna <strong>"Tenho"</strong> dos utensílios desta proposta com os saldos atuais cadastrados no seu <strong>Ambiente Global (Acervo Base)</strong>?
+            </p>
+            <div class="p-3 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-600 flex items-start gap-2">
+              <i data-lucide="info" class="w-4 h-4 text-emerald-600 shrink-0 mt-0.5"></i>
+              <span>Todos os utensílios vinculados terão suas quantidades disponíveis alinhadas com o acervo principal.</span>
+            </div>
+
+            <div class="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
+              <button
+                type="button"
+                onclick="App.fecharModal()"
+                class="btn-secondary py-2 px-4 text-xs font-semibold"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                onclick="Aba7Utensilios.confirmarSincronizarComAcervoGlobal()"
+                class="py-2 px-4 rounded-xl text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm flex items-center gap-1.5 transition cursor-pointer"
+              >
+                <i data-lucide="refresh-cw" class="w-4 h-4"></i>
+                <span>Sim, Puxar do Acervo Global</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    `;
+
+    App.abrirModal(modalHtml);
+    if (window.lucide) window.lucide.createIcons();
+  },
+
+  confirmarSincronizarComAcervoGlobal() {
+    if (!this.propostaSelecionadaId) return;
+    const total = Store.sincronizarUtensiliosComAcervoGlobal(this.propostaSelecionadaId, {
+      respeitarManual: false
+    });
+    App.fecharModal();
     this.render();
     App.mostrarToast(
       total > 0
@@ -1790,8 +1641,8 @@ window.Aba7Utensilios = {
     const total = checklist.itens.length;
 
     const modalHtml = `
-      <div class="fixed inset-0 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4 z-50 animate-fadeIn">
-        <div class="bg-white rounded-2xl max-w-md w-full shadow-2xl border border-slate-100 overflow-hidden">
+      <div class="fixed inset-0 z-50 flex items-center justify-center p-4 modal-backdrop overflow-y-auto" onclick="if(event.target === this) App.fecharModal()">
+        <div class="bg-white rounded-2xl max-w-md w-full shadow-2xl border border-slate-100 overflow-hidden my-8">
           <div class="px-6 py-4 bg-red-50 border-b border-red-100 flex items-center justify-between">
             <div class="flex items-center gap-2.5">
               <div class="w-9 h-9 rounded-xl bg-red-100 text-red-600 flex items-center justify-center shrink-0">
@@ -1855,286 +1706,6 @@ window.Aba7Utensilios = {
     App.fecharModal();
     this.render();
     App.mostrarToast('Todos os utensílios desta proposta foram apagados!');
-  },
-
-  resetarKitPadrao() {
-    if (!this.propostaSelecionadaId) return;
-    if (
-      !confirm(
-        'Deseja reimportar todos os utensílios do Ambiente Global dimensionados para esta proposta? Alterações manuais serão substituídas.'
-      )
-    )
-      return;
-
-    Store.resetarChecklistUtensiliosParaPadrao(this.propostaSelecionadaId);
-    this.render();
-    App.mostrarToast('Utensílios reimportados do Ambiente Global!');
-  },
-
-  // ==================== GERENCIADOR DE CATEGORIAS (CRIAR, EDITAR, EXCLUIR) ====================
-
-  abrirModalCategorias(contextoRetorno = null) {
-    if (contextoRetorno) {
-      this.retornoModalUtensilio = contextoRetorno;
-    }
-    this.categoriaEditandoIdx = null;
-    this.renderizarModalCategorias();
-  },
-
-  abrirCategoriasDeDentroDoModalUtensilio(modoModal) {
-    const rascunho = {
-      modoModal,
-      id: document.getElementById('modal-utensilio-id')?.value || '',
-      descricao: document.getElementById('modal-utensilio-descricao')?.value || '',
-      categoria: document.getElementById('modal-utensilio-categoria')?.value || '',
-      unidade: document.getElementById('modal-utensilio-unidade')?.value || 'un',
-      quantidade: document.getElementById('modal-utensilio-qtd')?.value || 1,
-      qtdTenho: document.getElementById('modal-utensilio-tenho')?.value ?? 1,
-      pendente: document.getElementById('modal-utensilio-pendente')?.checked || false,
-      porBartender: document.getElementById('modal-utensilio-por-bartender')?.checked || false,
-      conferidoIda: document.getElementById('modal-utensilio-ida')?.checked || false,
-      conferidoVolta: document.getElementById('modal-utensilio-volta')?.checked || false,
-      observacoes: document.getElementById('modal-utensilio-obs')?.value || ''
-    };
-    this.abrirModalCategorias(rascunho);
-  },
-
-  fecharModalCategorias() {
-    const rascunho = this.retornoModalUtensilio;
-    this.retornoModalUtensilio = null;
-    this.categoriaEditandoIdx = null;
-
-    if (rascunho) {
-      if (rascunho.modoModal === 'GLOBAL') {
-        this.abrirModalUtensilioGlobal(rascunho.id || null, rascunho);
-      } else {
-        this.abrirModalUtensilio(rascunho.id || null, rascunho);
-      }
-      return;
-    }
-
-    App.fecharModal();
-  },
-
-  renderizarModalCategorias() {
-    const categorias = this.obterCategorias();
-
-    const linhasHtml = categorias
-      .map((cat, idx) => {
-        const uso = Store.contarUsoCategoriaUtensilio(cat);
-        const editando = this.categoriaEditandoIdx === idx;
-
-        if (editando) {
-          return `
-            <div class="flex items-center gap-2 p-2.5 rounded-xl bg-blue-50 border border-blue-300">
-              <input
-                type="text"
-                id="input-editar-cat-${idx}"
-                value="${this.esc(cat)}"
-                onkeydown="if(event.key==='Enter'){event.preventDefault();Aba7Utensilios.salvarEdicaoCategoria(${idx});}"
-                class="input-minimal text-xs font-semibold flex-1 bg-white"
-              />
-              <button
-                type="button"
-                onclick="Aba7Utensilios.salvarEdicaoCategoria(${idx})"
-                class="btn-primary py-1.5 px-3 text-xs font-bold shrink-0"
-              >
-                Salvar
-              </button>
-              <button
-                type="button"
-                onclick="Aba7Utensilios.cancelarEdicaoCategoria()"
-                class="btn-secondary py-1.5 px-2.5 text-xs shrink-0"
-              >
-                Cancelar
-              </button>
-            </div>
-          `;
-        }
-
-        return `
-          <div class="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-slate-50 border border-slate-200 hover:border-slate-300 transition">
-            <div class="min-w-0">
-              <div class="text-xs font-bold text-slate-900 truncate">${this.esc(cat)}</div>
-              <div class="text-[11px] text-slate-500">
-                ${uso.global} no global • ${uso.propostas} em propostas
-              </div>
-            </div>
-            <div class="inline-flex items-center gap-1 shrink-0">
-              <button
-                type="button"
-                onclick="Aba7Utensilios.iniciarEdicaoCategoria(${idx})"
-                class="p-1.5 rounded-lg text-slate-600 hover:text-blue-600 hover:bg-blue-50 transition"
-                title="Renomear categoria"
-              >
-                <i data-lucide="edit-3" class="w-4 h-4"></i>
-              </button>
-              <button
-                type="button"
-                onclick="Aba7Utensilios.excluirCategoriaPorIndice(${idx})"
-                class="p-1.5 rounded-lg text-slate-400 hover:text-red-600 hover:bg-red-50 transition"
-                title="Excluir categoria"
-              >
-                <i data-lucide="trash-2" class="w-4 h-4"></i>
-              </button>
-            </div>
-          </div>
-        `;
-      })
-      .join('');
-
-    const modalHtml = `
-      <div class="fixed inset-0 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4 z-50 animate-fadeIn">
-        <div class="bg-white rounded-2xl max-w-lg w-full shadow-2xl border border-slate-100 overflow-hidden flex flex-col max-h-[88vh]">
-          <div class="px-6 py-4 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
-            <div class="flex items-center gap-2.5">
-              <div class="w-8 h-8 rounded-lg bg-blue-100 text-blue-600 flex items-center justify-center">
-                <i data-lucide="tags" class="w-4 h-4"></i>
-              </div>
-              <div>
-                <h3 class="text-sm font-bold text-slate-900">Gerenciar Categorias de Utensílios</h3>
-                <p class="text-[11px] text-slate-500">Crie, renomeie ou exclua categorias do Global e das Propostas</p>
-              </div>
-            </div>
-            <button type="button" onclick="Aba7Utensilios.fecharModalCategorias()" class="text-slate-400 hover:text-slate-600 p-1">
-              <i data-lucide="x" class="w-5 h-5"></i>
-            </button>
-          </div>
-
-          <div class="p-6 space-y-4 overflow-y-auto">
-            <!-- Criar nova categoria -->
-            <form onsubmit="Aba7Utensilios.criarCategoriaSubmit(event)" class="flex items-center gap-2">
-              <input
-                type="text"
-                id="input-nova-categoria-utensilio"
-                placeholder="Nome da nova categoria (Ex: Taças & Cristais, Elétricos...)"
-                class="input-minimal text-xs font-medium flex-1"
-              />
-              <button type="submit" class="btn-primary py-2 px-3.5 text-xs font-bold shrink-0">
-                <i data-lucide="plus" class="w-4 h-4"></i>
-                <span>Criar</span>
-              </button>
-            </form>
-
-            <!-- Lista de categorias -->
-            <div class="space-y-2">
-              <div class="text-[11px] font-bold uppercase tracking-wider text-slate-500">
-                Categorias Cadastradas (${categorias.length})
-              </div>
-              <div class="space-y-2 max-h-72 overflow-y-auto pr-1">
-                ${linhasHtml}
-              </div>
-            </div>
-          </div>
-
-          <div class="px-6 py-3.5 bg-slate-50 border-t border-slate-200 flex items-center justify-end">
-            <button type="button" onclick="Aba7Utensilios.fecharModalCategorias()" class="btn-primary py-2 px-4 text-xs font-bold">
-              Concluir
-            </button>
-          </div>
-        </div>
-      </div>
-    `;
-
-    App.abrirModal(modalHtml);
-    if (this.categoriaEditandoIdx !== null) {
-      const inp = document.getElementById(`input-editar-cat-${this.categoriaEditandoIdx}`);
-      if (inp) inp.focus();
-    }
-  },
-
-  criarCategoriaSubmit(event) {
-    event.preventDefault();
-    const inp = document.getElementById('input-nova-categoria-utensilio');
-    const nome = inp?.value || '';
-    const res = Store.adicionarCategoriaUtensilio(nome);
-    if (!res.ok) {
-      App.mostrarToast(res.erro, 'warning');
-      return;
-    }
-    if (this.retornoModalUtensilio) {
-      this.retornoModalUtensilio.categoria = res.categoria;
-    }
-    this.render();
-    this.renderizarModalCategorias();
-    App.mostrarToast(`Categoria "${res.categoria}" criada com sucesso!`);
-  },
-
-  iniciarEdicaoCategoria(idx) {
-    this.categoriaEditandoIdx = idx;
-    this.renderizarModalCategorias();
-  },
-
-  cancelarEdicaoCategoria() {
-    this.categoriaEditandoIdx = null;
-    this.renderizarModalCategorias();
-  },
-
-  salvarEdicaoCategoria(idx) {
-    const categorias = this.obterCategorias();
-    const nomeAntigo = categorias[idx];
-    if (!nomeAntigo) return;
-
-    const inp = document.getElementById(`input-editar-cat-${idx}`);
-    const nomeNovo = inp?.value || '';
-    const res = Store.renomearCategoriaUtensilio(nomeAntigo, nomeNovo);
-    if (!res.ok) {
-      App.mostrarToast(res.erro, 'warning');
-      return;
-    }
-
-    if (this.filtroCategoria === nomeAntigo) {
-      this.filtroCategoria = res.categoria;
-    }
-    if (this.retornoModalUtensilio && this.retornoModalUtensilio.categoria === nomeAntigo) {
-      this.retornoModalUtensilio.categoria = res.categoria;
-    }
-
-    this.categoriaEditandoIdx = null;
-    this.render();
-    this.renderizarModalCategorias();
-    App.mostrarToast(`Categoria atualizada para "${res.categoria}"!`);
-  },
-
-  excluirCategoriaPorIndice(idx) {
-    const categorias = this.obterCategorias();
-    const nomeAlvo = categorias[idx];
-    if (!nomeAlvo) return;
-
-    if (categorias.length <= 1) {
-      App.mostrarToast('Mantenha pelo menos uma categoria cadastrada.', 'warning');
-      return;
-    }
-
-    const uso = Store.contarUsoCategoriaUtensilio(nomeAlvo);
-    const destinoSugerido =
-      categorias.find((c, i) => i !== idx && c.toLowerCase() === 'outros') ||
-      categorias.find((_, i) => i !== idx);
-
-    const msgConfirm =
-      uso.total > 0
-        ? `A categoria "${nomeAlvo}" possui ${uso.total} utensílio(s) vinculado(s). Ao excluir, eles serão movidos automaticamente para "${destinoSugerido}". Deseja continuar?`
-        : `Deseja realmente excluir a categoria "${nomeAlvo}"?`;
-
-    if (!confirm(msgConfirm)) return;
-
-    const res = Store.excluirCategoriaUtensilio(nomeAlvo, destinoSugerido);
-    if (!res.ok) {
-      App.mostrarToast(res.erro, 'error');
-      return;
-    }
-
-    if (this.filtroCategoria === nomeAlvo) {
-      this.filtroCategoria = 'TODAS';
-    }
-    if (this.retornoModalUtensilio && this.retornoModalUtensilio.categoria === nomeAlvo) {
-      this.retornoModalUtensilio.categoria = res.destino;
-    }
-
-    this.categoriaEditandoIdx = null;
-    this.render();
-    this.renderizarModalCategorias();
-    App.mostrarToast(`Categoria "${nomeAlvo}" excluída.`);
   },
 
   // ==================== IMPORTAÇÃO DO AMBIENTE GLOBAL PARA PROPOSTA ====================
@@ -2204,10 +1775,7 @@ window.Aba7Utensilios = {
     const termo = (st.busca || '').toLowerCase().trim();
     const globaisFiltrados = globais.filter((u) => {
       if (!termo) return true;
-      return (
-        (u.descricao || '').toLowerCase().includes(termo) ||
-        (u.categoria || '').toLowerCase().includes(termo)
-      );
+      return (u.descricao || '').toLowerCase().includes(termo);
     });
 
     const linhasHtml = globaisFiltrados
@@ -2245,7 +1813,7 @@ window.Aba7Utensilios = {
                   }
                 </div>
                 <div class="text-[11px] text-slate-500">
-                  ${this.esc(ut.categoria)} • Acervo: ${acervo} ${this.esc(ut.unidade)}
+                  Acervo: ${acervo} ${this.esc(ut.unidade)}
                   ${
                     vaiFaltar
                       ? `<span class="text-amber-700 font-semibold"> (Terá ${acervo} de ${qtdCalculada} → +${
@@ -2267,7 +1835,7 @@ window.Aba7Utensilios = {
       .join('');
 
     const modalHtml = `
-      <div class="fixed inset-0 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4 z-50 animate-fadeIn">
+      <div class="fixed inset-0 z-50 flex items-center justify-center p-4 modal-backdrop overflow-y-auto" onclick="if(event.target === this) App.fecharModal()">
         <div class="bg-white rounded-2xl max-w-2xl w-full shadow-2xl border border-slate-100 overflow-hidden flex flex-col max-h-[90vh]">
           <div class="px-6 py-4 bg-indigo-950 text-white flex items-center justify-between">
             <div class="flex items-center gap-2.5">
@@ -2523,10 +2091,7 @@ window.Aba7Utensilios = {
     const termo = (st.busca || '').toLowerCase().trim();
     const itensFiltrados = itens.filter((it) => {
       if (!termo) return true;
-      return (
-        (it.descricao || '').toLowerCase().includes(termo) ||
-        (it.categoria || '').toLowerCase().includes(termo)
-      );
+      return (it.descricao || '').toLowerCase().includes(termo);
     });
 
     let countNovos = 0;
@@ -2567,7 +2132,7 @@ window.Aba7Utensilios = {
                   }
                 </div>
                 <div class="text-[11px] text-slate-500">
-                  Categoria: ${this.esc(it.categoria)} • Tenho: ${it.qtdTenho !== undefined ? it.qtdTenho : it.quantidade} ${this.esc(it.unidade)}
+                  Tenho: ${it.qtdTenho !== undefined ? it.qtdTenho : it.quantidade} ${this.esc(it.unidade)}
                   ${it.observacoes ? ` • ${this.esc(it.observacoes)}` : ''}
                 </div>
               </div>
@@ -2583,7 +2148,7 @@ window.Aba7Utensilios = {
       .join('');
 
     const modalHtml = `
-      <div class="fixed inset-0 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4 z-50 animate-fadeIn">
+      <div class="fixed inset-0 z-50 flex items-center justify-center p-4 modal-backdrop overflow-y-auto" onclick="if(event.target === this) App.fecharModal()">
         <div class="bg-white rounded-2xl max-w-2xl w-full shadow-2xl border border-slate-100 overflow-hidden flex flex-col max-h-[90vh]">
           <div class="px-6 py-4 bg-slate-900 text-white flex items-center justify-between">
             <div class="flex items-center gap-2.5">
@@ -2752,10 +2317,8 @@ window.Aba7Utensilios = {
 
   abrirModalUtensilioGlobal(itemId = null, rascunho = null) {
     const item = itemId ? (Store.state.utensiliosPadrao || []).find((i) => i.id === itemId) : null;
-    const categorias = this.obterCategorias();
 
     const descricao = rascunho ? rascunho.descricao : item ? item.descricao : '';
-    const categoriaAtual = rascunho ? rascunho.categoria : item?.categoria || categorias[0];
     const unidade = rascunho ? rascunho.unidade : item ? item.unidade : 'un';
     const qtdBase = rascunho ? Number(rascunho.quantidade) || 1 : item ? item.quantidadeBase : 1;
     const qtdTenho =
@@ -2776,13 +2339,12 @@ window.Aba7Utensilios = {
         : item && item.quantidadeBase
           ? Math.max(1, Math.round(Number(item.quantidadeBase)))
           : 1;
-    const porBartender = temFator;
     const pendente = rascunho ? Boolean(rascunho.pendente) : item ? Boolean(item.pendente) : false;
     const observacoes = rascunho ? rascunho.observacoes : item ? item.observacoes || '' : '';
 
     const modalHtml = `
-      <div class="fixed inset-0 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4 z-50 animate-fadeIn">
-        <div class="bg-white rounded-2xl max-w-lg w-full shadow-2xl border border-slate-100 overflow-hidden">
+      <div class="fixed inset-0 z-50 flex items-center justify-center p-4 modal-backdrop overflow-y-auto" onclick="if(event.target === this) App.fecharModal()">
+        <div class="bg-white rounded-2xl max-w-lg w-full shadow-2xl border border-slate-100 overflow-hidden my-8">
           <div class="px-6 py-4 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
             <div class="flex items-center gap-2">
               <div class="w-8 h-8 rounded-lg bg-blue-100 text-blue-600 flex items-center justify-center">
@@ -2803,40 +2365,17 @@ window.Aba7Utensilios = {
           <form onsubmit="Aba7Utensilios.salvarUtensilioGlobal(event)" class="p-6 space-y-4">
             <input type="hidden" id="modal-utensilio-id" value="${item ? this.esc(item.id) : ''}" />
 
-            <div>
-              <label class="block text-xs font-semibold text-slate-700 mb-1">Nome do Utensílio / Equipamento *</label>
-              <input
-                type="text"
-                id="modal-utensilio-descricao"
-                required
-                value="${this.esc(descricao)}"
-                placeholder="Ex: Coqueteleira Boston Inox, Tapete de Balcão, Caixa Térmica..."
-                class="input-minimal text-sm font-medium"
-              />
-            </div>
-
-            <div class="grid grid-cols-2 gap-3">
-              <div>
-                <div class="flex items-center justify-between mb-1">
-                  <label class="block text-xs font-semibold text-slate-700">Categoria *</label>
-                  <button
-                    type="button"
-                    onclick="Aba7Utensilios.abrirCategoriasDeDentroDoModalUtensilio('GLOBAL')"
-                    class="text-[11px] font-semibold text-blue-600 hover:underline"
-                  >
-                    + Gerenciar
-                  </button>
-                </div>
-                <select id="modal-utensilio-categoria" class="input-minimal text-xs font-medium">
-                  ${categorias
-                    .map(
-                      (cat) =>
-                        `<option value="${this.esc(cat)}" ${categoriaAtual === cat ? 'selected' : ''}>${this.esc(
-                          cat
-                        )}</option>`
-                    )
-                    .join('')}
-                </select>
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div class="sm:col-span-2">
+                <label class="block text-xs font-semibold text-slate-700 mb-1">Nome do Utensílio / Equipamento *</label>
+                <input
+                  type="text"
+                  id="modal-utensilio-descricao"
+                  required
+                  value="${this.esc(descricao)}"
+                  placeholder="Ex: Coqueteleira Boston Inox, Tapete de Balcão..."
+                  class="input-minimal text-sm font-medium"
+                />
               </div>
               <div>
                 <label class="block text-xs font-semibold text-slate-700 mb-1">Unidade *</label>
@@ -2846,8 +2385,8 @@ window.Aba7Utensilios = {
                   required
                   value="${this.esc(unidade)}"
                   oninput="Aba7Utensilios.atualizarPreviewCompletarModal()"
-                  placeholder="Ex: un, kit, jogo, peça"
-                  class="input-minimal text-xs"
+                  placeholder="Ex: un, kit, jogo"
+                  class="input-minimal text-sm"
                 />
               </div>
             </div>
@@ -2988,7 +2527,6 @@ window.Aba7Utensilios = {
     event.preventDefault();
     const id = document.getElementById('modal-utensilio-id')?.value;
     const descricao = document.getElementById('modal-utensilio-descricao')?.value.trim();
-    const categoria = document.getElementById('modal-utensilio-categoria')?.value || 'Outros';
     const unidade = document.getElementById('modal-utensilio-unidade')?.value.trim() || 'un';
     const qtdDigitada = Number(document.getElementById('modal-utensilio-qtd')?.value);
     const tenhoBruto = Number(document.getElementById('modal-utensilio-tenho')?.value);
@@ -3021,10 +2559,11 @@ window.Aba7Utensilios = {
     if (id) {
       const idx = Store.state.utensiliosPadrao.findIndex((u) => u.id === id);
       if (idx !== -1) {
+        const atual = Store.state.utensiliosPadrao[idx];
         Store.state.utensiliosPadrao[idx] = {
-          ...Store.state.utensiliosPadrao[idx],
+          ...atual,
           descricao,
-          categoria,
+          categoria: atual.categoria || 'Outros',
           unidade,
           quantidadeBase,
           qtdTenho,
@@ -3040,7 +2579,7 @@ window.Aba7Utensilios = {
       Store.state.utensiliosPadrao.push({
         id: `ut-global-${Date.now()}`,
         descricao,
-        categoria,
+        categoria: 'Outros',
         unidade,
         quantidadeBase,
         qtdTenho,
@@ -3078,12 +2617,66 @@ window.Aba7Utensilios = {
     const item = (Store.state.utensiliosPadrao || []).find((i) => i.id === itemId);
     if (!item) return;
 
-    if (!confirm(`Deseja realmente excluir "${item.descricao}" do Ambiente Global?`)) return;
+    const modalHtml = `
+      <div class="fixed inset-0 z-50 flex items-center justify-center p-4 modal-backdrop overflow-y-auto" onclick="if(event.target === this) App.fecharModal()">
+        <div class="bg-white rounded-2xl max-w-md w-full shadow-2xl border border-slate-100 overflow-hidden my-8">
+          <div class="px-6 py-4 bg-red-50 border-b border-red-100 flex items-center justify-between">
+            <div class="flex items-center gap-2.5">
+              <div class="w-9 h-9 rounded-xl bg-red-100 text-red-600 flex items-center justify-center shrink-0">
+                <i data-lucide="trash-2" class="w-5 h-5"></i>
+              </div>
+              <div>
+                <h3 class="text-sm font-extrabold text-red-950">Excluir Utensílio Global?</h3>
+                <p class="text-[11px] text-red-700 font-medium">${this.esc(item.descricao)}</p>
+              </div>
+            </div>
+            <button type="button" onclick="App.fecharModal()" class="text-red-400 hover:text-red-700 p-1">
+              <i data-lucide="x" class="w-5 h-5"></i>
+            </button>
+          </div>
 
-    Store.state.utensiliosPadrao = Store.state.utensiliosPadrao.filter((i) => i.id !== itemId);
+          <div class="p-6 space-y-4">
+            <p class="text-xs text-slate-700 leading-relaxed">
+              Deseja realmente excluir <strong>"${this.esc(item.descricao)}"</strong> do seu <strong>Ambiente Global (Acervo Base)</strong>?
+            </p>
+            <div class="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
+              <button
+                type="button"
+                onclick="App.fecharModal()"
+                class="btn-secondary py-2 px-4 text-xs font-semibold"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                onclick="Aba7Utensilios.confirmarExcluirUtensilioGlobal('${this.esc(item.id)}')"
+                class="py-2 px-4 rounded-xl text-xs font-bold bg-red-600 hover:bg-red-700 text-white shadow-sm flex items-center gap-1.5 transition cursor-pointer"
+              >
+                <i data-lucide="trash-2" class="w-4 h-4"></i>
+                <span>Sim, Excluir</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    `;
+
+    App.abrirModal(modalHtml);
+    if (window.lucide) window.lucide.createIcons();
+  },
+
+  confirmarExcluirUtensilioGlobal(itemId) {
+    const item = (Store.state.utensiliosPadrao || []).find((i) => String(i.id) === String(itemId));
+    if (!item) {
+      App.fecharModal();
+      return;
+    }
+
+    Store.state.utensiliosPadrao = (Store.state.utensiliosPadrao || []).filter((i) => String(i.id) !== String(itemId));
     Store.save();
+    App.fecharModal();
     this.render();
-    App.mostrarToast('Utensílio removido do Ambiente Global.');
+    App.mostrarToast(`"${item.descricao}" removido do Ambiente Global.`);
   },
 
   // ==================== MODAL DE UTENSÍLIO: CHECKLIST DO EVENTO ====================
@@ -3182,12 +2775,10 @@ window.Aba7Utensilios = {
     const checklist = Store.obterChecklistUtensilios(this.propostaSelecionadaId);
     if (!checklist) return;
     const item = itemId ? (checklist.itens || []).find((i) => i.id === itemId) : null;
-    const categorias = this.obterCategorias();
     const prop = (Store.state.propostas || []).find((p) => p.id === this.propostaSelecionadaId);
     const bartenders = Store.calcularBartendersProposta(prop);
 
     const descricao = rascunho ? rascunho.descricao : item ? item.descricao : '';
-    const categoriaAtual = rascunho ? rascunho.categoria : item?.categoria || categorias[0];
     const unidade = rascunho ? rascunho.unidade : item ? item.unidade : 'un';
     const quantidade = rascunho ? Number(rascunho.quantidade) || 1 : item ? item.quantidade : 1;
     const qtdTenho =
@@ -3215,8 +2806,8 @@ window.Aba7Utensilios = {
     const observacoes = rascunho ? rascunho.observacoes : item ? item.observacoes || '' : '';
 
     const modalHtml = `
-      <div class="fixed inset-0 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4 z-50 animate-fadeIn">
-        <div class="bg-white rounded-2xl max-w-lg w-full shadow-2xl border border-slate-100 overflow-hidden">
+      <div class="fixed inset-0 z-50 flex items-center justify-center p-4 modal-backdrop overflow-y-auto" onclick="if(event.target === this) App.fecharModal()">
+        <div class="bg-white rounded-2xl max-w-lg w-full shadow-2xl border border-slate-100 overflow-hidden my-8">
           <div class="px-6 py-4 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
             <div class="flex items-center gap-2">
               <div class="w-8 h-8 rounded-lg bg-blue-100 text-blue-600 flex items-center justify-center">
@@ -3237,40 +2828,17 @@ window.Aba7Utensilios = {
           <form onsubmit="Aba7Utensilios.salvarUtensilio(event)" class="p-6 space-y-4">
             <input type="hidden" id="modal-utensilio-id" value="${item ? this.esc(item.id) : ''}" />
 
-            <div>
-              <label class="block text-xs font-semibold text-slate-700 mb-1">Nome do Utensílio / Equipamento *</label>
-              <input
-                type="text"
-                id="modal-utensilio-descricao"
-                required
-                value="${this.esc(descricao)}"
-                placeholder="Ex: Coqueteleira Boston Inox, Tapete de Balcão, Caixa Térmica..."
-                class="input-minimal text-sm font-medium"
-              />
-            </div>
-
-            <div class="grid grid-cols-2 gap-3">
-              <div>
-                <div class="flex items-center justify-between mb-1">
-                  <label class="block text-xs font-semibold text-slate-700">Categoria *</label>
-                  <button
-                    type="button"
-                    onclick="Aba7Utensilios.abrirCategoriasDeDentroDoModalUtensilio('EVENTO')"
-                    class="text-[11px] font-semibold text-blue-600 hover:underline"
-                  >
-                    + Gerenciar
-                  </button>
-                </div>
-                <select id="modal-utensilio-categoria" class="input-minimal text-xs font-medium">
-                  ${categorias
-                    .map(
-                      (cat) =>
-                        `<option value="${this.esc(cat)}" ${categoriaAtual === cat ? 'selected' : ''}>${this.esc(
-                          cat
-                        )}</option>`
-                    )
-                    .join('')}
-                </select>
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div class="sm:col-span-2">
+                <label class="block text-xs font-semibold text-slate-700 mb-1">Nome do Utensílio / Equipamento *</label>
+                <input
+                  type="text"
+                  id="modal-utensilio-descricao"
+                  required
+                  value="${this.esc(descricao)}"
+                  placeholder="Ex: Coqueteleira Boston Inox, Tapete de Balcão..."
+                  class="input-minimal text-sm font-medium"
+                />
               </div>
               <div>
                 <label class="block text-xs font-semibold text-slate-700 mb-1">Unidade *</label>
@@ -3280,8 +2848,8 @@ window.Aba7Utensilios = {
                   required
                   value="${this.esc(unidade)}"
                   oninput="Aba7Utensilios.atualizarPreviewCompletarModal()"
-                  placeholder="Ex: un, kit, jogo, peça"
-                  class="input-minimal text-xs"
+                  placeholder="Ex: un, kit, jogo"
+                  class="input-minimal text-sm"
                 />
               </div>
             </div>
@@ -3448,7 +3016,6 @@ window.Aba7Utensilios = {
 
     const id = document.getElementById('modal-utensilio-id')?.value;
     const descricao = document.getElementById('modal-utensilio-descricao')?.value.trim();
-    const categoria = document.getElementById('modal-utensilio-categoria')?.value || 'Outros';
     const unidade = document.getElementById('modal-utensilio-unidade')?.value.trim() || 'un';
     const qtdDigitada = Number(document.getElementById('modal-utensilio-qtd')?.value);
     const tenhoBruto = Number(document.getElementById('modal-utensilio-tenho')?.value);
@@ -3484,10 +3051,11 @@ window.Aba7Utensilios = {
     if (id) {
       const idx = (checklist.itens || []).findIndex((i) => String(i.id) === String(id));
       if (idx !== -1) {
+        const atual = checklist.itens[idx];
         checklist.itens[idx] = {
-          ...checklist.itens[idx],
+          ...atual,
           descricao,
-          categoria,
+          categoria: atual.categoria || 'Outros',
           unidade,
           quantidade,
           qtdTenho,
@@ -3516,7 +3084,7 @@ window.Aba7Utensilios = {
           Store.state.utensiliosPadrao.push({
             id: globalIdVinculado,
             descricao,
-            categoria,
+            categoria: 'Outros',
             unidade,
             quantidadeBase: temFator ? fatorBartender : quantidade,
             qtdTenho,
@@ -3533,7 +3101,7 @@ window.Aba7Utensilios = {
         id: `ut-${Date.now()}`,
         utensilioGlobalId: globalIdVinculado,
         descricao,
-        categoria,
+        categoria: 'Outros',
         unidade,
         quantidade,
         qtdTenho,
@@ -3592,11 +3160,78 @@ window.Aba7Utensilios = {
     const item = (checklist.itens || []).find((i) => String(i.id) === idAlvo);
     if (!item) return;
 
+    const proposta = (Store.state.propostas || []).find((p) => p.id === this.propostaSelecionadaId);
+    const nomeEvento = proposta ? proposta.nomeEvento : 'esta proposta';
+
+    const modalHtml = `
+      <div class="fixed inset-0 z-50 flex items-center justify-center p-4 modal-backdrop overflow-y-auto" onclick="if(event.target === this) App.fecharModal()">
+        <div class="bg-white rounded-2xl max-w-md w-full shadow-2xl border border-slate-100 overflow-hidden my-8">
+          <div class="px-6 py-4 bg-red-50 border-b border-red-100 flex items-center justify-between">
+            <div class="flex items-center gap-2.5">
+              <div class="w-9 h-9 rounded-xl bg-red-100 text-red-600 flex items-center justify-center shrink-0">
+                <i data-lucide="trash-2" class="w-5 h-5"></i>
+              </div>
+              <div>
+                <h3 class="text-sm font-extrabold text-red-950">Excluir Utensílio da Proposta?</h3>
+                <p class="text-[11px] text-red-700 font-medium">${this.esc(item.descricao)}</p>
+              </div>
+            </div>
+            <button type="button" onclick="App.fecharModal()" class="text-red-400 hover:text-red-700 p-1">
+              <i data-lucide="x" class="w-5 h-5"></i>
+            </button>
+          </div>
+
+          <div class="p-6 space-y-4">
+            <p class="text-xs text-slate-700 leading-relaxed">
+              Deseja realmente remover <strong>"${this.esc(item.descricao)}"</strong> do checklist de <strong>"${this.esc(nomeEvento)}"</strong>?
+            </p>
+            <div class="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
+              <button
+                type="button"
+                onclick="App.fecharModal()"
+                class="btn-secondary py-2 px-4 text-xs font-semibold"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                onclick="Aba7Utensilios.confirmarExcluirUtensilio('${this.esc(item.id)}')"
+                class="py-2 px-4 rounded-xl text-xs font-bold bg-red-600 hover:bg-red-700 text-white shadow-sm flex items-center gap-1.5 transition cursor-pointer"
+              >
+                <i data-lucide="trash-2" class="w-4 h-4"></i>
+                <span>Sim, Excluir</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    `;
+
+    App.abrirModal(modalHtml);
+    if (window.lucide) window.lucide.createIcons();
+  },
+
+  confirmarExcluirUtensilio(itemId) {
+    if (!this.propostaSelecionadaId) return;
+    const checklist = Store.obterChecklistUtensilios(this.propostaSelecionadaId);
+    if (!checklist) {
+      App.fecharModal();
+      return;
+    }
+
+    const idAlvo = String(itemId);
+    const item = (checklist.itens || []).find((i) => String(i.id) === idAlvo);
+    if (!item) {
+      App.fecharModal();
+      return;
+    }
+
     const scrollY = typeof window !== 'undefined' && typeof window.scrollY === 'number' ? window.scrollY : 0;
     checklist.itens = (checklist.itens || []).filter((i) => String(i.id) !== idAlvo);
     checklist.inicializado = true;
     checklist.limpoManualmente = checklist.itens.length === 0;
     Store.salvarChecklistUtensilios(this.propostaSelecionadaId, checklist);
+    App.fecharModal();
     this.render();
     if (typeof window !== 'undefined' && typeof window.scrollTo === 'function') {
       window.scrollTo(0, scrollY);
@@ -3604,103 +3239,7 @@ window.Aba7Utensilios = {
     App.mostrarToast(`"${item.descricao}" removido desta proposta.`);
   },
 
-  // ==================== EXPORTAÇÃO EXCEL / CSV & PDF ====================
-
-  exportarUtensiliosExcel() {
-    if (this.modoAmbiente === 'GLOBAL') {
-      const globais = Store.state.utensiliosPadrao || [];
-      const planilha = globais.map((it) => {
-        const base = Math.max(1, Number(it.quantidadeBase) || 1);
-        const tenho = it.qtdTenho !== undefined ? Math.max(0, Number(it.qtdTenho) || 0) : base;
-        const faltam = Math.max(0, base - tenho);
-        const situacao =
-          faltam > 0
-            ? `+${faltam} (${tenho}/${base})`
-            : it.pendente
-              ? 'PENDENTE'
-              : 'OK';
-
-        return {
-          Utensilio: it.descricao,
-          Categoria: it.categoria,
-          QtdBase: base,
-          RegraEvento: it.porBartender ? 'Por Bartender' : 'Fixo por Evento',
-          TenhoNoAcervo: tenho,
-          FaltaCompletar: faltam,
-          Unidade: it.unidade,
-          Situacao: situacao,
-          Observacoes: it.observacoes || ''
-        };
-      });
-
-      if (window.XLSX) {
-        const ws = XLSX.utils.json_to_sheet(planilha);
-        const wb = XLSX.utils.book_new();
-        XLSX.utils.book_append_sheet(wb, ws, 'Acervo_Global');
-        XLSX.writeFile(wb, 'Acervo_Global_Utensilios.xlsx');
-        App.mostrarToast('Planilha do Acervo Global exportada!');
-      } else {
-        const csv =
-          '\uFEFFUtensilio;Categoria;QtdBase;RegraEvento;TenhoNoAcervo;FaltaCompletar;Unidade;Situacao;Observacoes\n' +
-          planilha
-            .map(
-              (r) =>
-                `"${r.Utensilio}";"${r.Categoria}";${r.QtdBase};"${r.RegraEvento}";${r.TenhoNoAcervo};${r.FaltaCompletar};"${r.Unidade}";"${r.Situacao}";"${r.Observacoes}"`
-            )
-            .join('\n');
-        Aba1Insumos.downloadBlob(csv, 'Acervo_Global_Utensilios.csv', 'text/csv;charset=utf-8;');
-      }
-      return;
-    }
-
-    const prop = Store.state.propostas.find((p) => p.id === this.propostaSelecionadaId);
-    if (!prop) return;
-    const checklist = Store.obterChecklistUtensilios(prop.id);
-    if (!checklist) return;
-
-    const planilha = (checklist.itens || []).map((it) => {
-      const nec = Math.max(1, Number(it.quantidade) || 1);
-      const tenho = it.qtdTenho !== undefined ? Math.max(0, Number(it.qtdTenho) || 0) : nec;
-      const faltam = Math.max(0, nec - tenho);
-      const situacao =
-        faltam > 0
-          ? `+${faltam} (${tenho}/${nec})`
-          : it.pendente
-            ? 'PENDENTE'
-            : 'OK';
-
-      return {
-        SaidaIda: it.conferidoIda ? 'OK' : 'PENDENTE',
-        RetornoVolta: it.conferidoVolta ? 'OK' : 'PENDENTE',
-        Utensilio: it.descricao,
-        Categoria: it.categoria,
-        Necessario: nec,
-        Tenho: tenho,
-        FaltaCompletar: faltam,
-        Unidade: it.unidade,
-        Situacao: situacao,
-        Observacoes: it.observacoes || ''
-      };
-    });
-
-    if (window.XLSX) {
-      const ws = XLSX.utils.json_to_sheet(planilha);
-      const wb = XLSX.utils.book_new();
-      XLSX.utils.book_append_sheet(wb, ws, 'Utensilios');
-      XLSX.writeFile(wb, `Checklist_Utensilios_${prop.codigo}.xlsx`);
-      App.mostrarToast('Planilha de Utensílios exportada!');
-    } else {
-      const csv =
-        '\uFEFFSaidaIda;RetornoVolta;Utensilio;Categoria;Necessario;Tenho;FaltaCompletar;Unidade;Situacao;Observacoes\n' +
-        planilha
-          .map(
-            (r) =>
-              `${r.SaidaIda};${r.RetornoVolta};"${r.Utensilio}";"${r.Categoria}";${r.Necessario};${r.Tenho};${r.FaltaCompletar};"${r.Unidade}";"${r.Situacao}";"${r.Observacoes}"`
-          )
-          .join('\n');
-      Aba1Insumos.downloadBlob(csv, `Checklist_Utensilios_${prop.codigo}.csv`, 'text/csv;charset=utf-8;');
-    }
-  },
+  // ==================== EXPORTAÇÃO PDF ====================
 
   exportarUtensiliosPdf() {
     if (this.modoAmbiente === 'GLOBAL') {

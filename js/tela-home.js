@@ -222,7 +222,14 @@ window.TelaHome = {
 
     const totalPropostas = (Store.state.propostas || []).length;
     const totalClientes = (Store.state.clientes || []).length;
-    const propostasRecentes = (Store.state.propostas || []).slice(0, 6);
+    const totalTarefasPendentes = (Store.state.tarefas || []).filter((t) => t.status !== 'CONCLUIDA').length;
+    const propostasRecentes = [...(Store.state.propostas || [])]
+      .sort((a, b) => {
+        const tA = a.atualizadoEm ? new Date(a.atualizadoEm).getTime() : 0;
+        const tB = b.atualizadoEm ? new Date(b.atualizadoEm).getTime() : 0;
+        return tB - tA;
+      })
+      .slice(0, 6);
     const dataExtenso = this.formatarDataExtensoHoje();
 
     container.innerHTML = `
@@ -260,6 +267,11 @@ window.TelaHome = {
               <span class="flex items-center gap-1.5">
                 <i data-lucide="martini" class="w-4 h-4 text-blue-300"></i>
                 <strong>${(Store.state.drinques || []).length}</strong> drinques no cardápio
+              </span>
+              <span>•</span>
+              <span class="flex items-center gap-1.5 cursor-pointer hover:underline" onclick="App.navegarPara('agenda')">
+                <i data-lucide="calendar" class="w-4 h-4 text-blue-300"></i>
+                <strong>${totalTarefasPendentes}</strong> tarefas pendentes
               </span>
             </div>
           </div>
@@ -299,8 +311,8 @@ window.TelaHome = {
         <!-- CONTAINER DE RESULTADOS DA BUSCA (DINÂMICO) -->
         <div id="home-resultados-busca" class="${this.termoBusca ? '' : 'hidden'}"></div>
 
-        <!-- 3. BOTÕES DE AÇÕES RÁPIDAS (3 CARDS) -->
-        <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        <!-- 3. BOTÕES DE AÇÕES RÁPIDAS (4 CARDS) -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
           <!-- Card 1: Criar Nova Proposta -->
           <button
             type="button"
@@ -323,7 +335,29 @@ window.TelaHome = {
             </div>
           </button>
 
-          <!-- Card 2: Clientes (CRM) -->
+          <!-- Card 2: Agenda & Tarefas -->
+          <button
+            type="button"
+            onclick="App.navegarPara('agenda')"
+            class="bg-white hover:bg-amber-50/50 border border-slate-200/90 hover:border-amber-400 rounded-2xl p-5 shadow-xs hover:shadow-md transition text-left group flex flex-col justify-between"
+          >
+            <div class="flex items-center justify-between mb-3">
+              <div class="w-11 h-11 rounded-xl bg-amber-500 text-white flex items-center justify-center shadow-xs group-hover:scale-105 transition">
+                <i data-lucide="calendar" class="w-5 h-5"></i>
+              </div>
+              <span class="text-[11px] font-bold text-amber-800 bg-amber-50 border border-amber-200 px-2 py-0.5 rounded-full">
+                ${totalTarefasPendentes} pendentes
+              </span>
+            </div>
+            <div>
+              <h3 class="text-sm font-extrabold text-slate-900 group-hover:text-amber-700 transition">Agenda & Tarefas</h3>
+              <p class="text-xs text-slate-500 mt-0.5 leading-relaxed">
+                Calendário de eventos, prazos operacionais e afazeres dos clientes.
+              </p>
+            </div>
+          </button>
+
+          <!-- Card 3: Clientes (CRM) -->
           <button
             type="button"
             onclick="App.navegarPara('clientes')"
@@ -345,7 +379,7 @@ window.TelaHome = {
             </div>
           </button>
 
-          <!-- Card 3: Funil de Vendas -->
+          <!-- Card 4: Funil de Vendas -->
           <button
             type="button"
             onclick="App.navegarPara('funil')"

@@ -20,12 +20,14 @@ window.PdfGenerator = {
       ? proposta.dataEvento.split('-').reverse().join('/')
       : 'A definir';
 
-    const labelLinha =
-      proposta.linhaInsumos === 'A'
-        ? 'Linha Premium (Rótulos Selecionados)'
-        : proposta.linhaInsumos === 'B'
-        ? 'Linha Padrão (Marcas Consagradas)'
-        : 'Linha Essencial';
+    const isMesclada = Store.isPropostaLinhasMescladas(proposta);
+    const labelLinha = isMesclada || proposta.linhaInsumos === 'M'
+      ? 'Linha mesclada (Rótulos Sob Medida)'
+      : proposta.linhaInsumos === 'A'
+      ? 'Linha Premium (Rótulos Selecionados)'
+      : proposta.linhaInsumos === 'B'
+      ? 'Linha Padrão (Marcas Consagradas)'
+      : 'Linha Essencial';
 
     const defaultSvg = Store.getDefaultDrinkSvg();
 
@@ -81,7 +83,9 @@ window.PdfGenerator = {
               </div>
               <div>
                 <span class="text-[11px] font-semibold uppercase tracking-wider text-slate-400 block">Duração do Serviço</span>
-                <span class="text-sm font-bold text-slate-900 mt-0.5 block">${proposta.duracaoHoras} horas de Open Bar</span>
+                <span class="text-sm font-bold text-slate-900 mt-0.5 block">${proposta.duracaoHoras} horas${
+                  proposta.horaInicio && proposta.horaTermino ? ` (${proposta.horaInicio} às ${proposta.horaTermino})` : ' de Open Bar'
+                }</span>
               </div>
               <div>
                 <span class="text-[11px] font-semibold uppercase tracking-wider text-slate-400 block">Convidados</span>
@@ -135,7 +139,7 @@ window.PdfGenerator = {
             ${
               proposta.observacoesProposta
                 ? `
-              <div class="bg-slate-50 border border-slate-200 rounded-xl p-4 text-xs text-slate-600 leading-relaxed">
+              <div class="bg-slate-50 border border-slate-200 rounded-xl p-4 text-xs text-slate-600 leading-relaxed whitespace-pre-line">
                 <strong class="text-slate-800 block mb-1">Incluso na Proposta:</strong>
                 ${proposta.observacoesProposta}
               </div>
@@ -225,7 +229,11 @@ window.PdfGenerator = {
     doc.setTextColor(15, 23, 42);
     doc.setFontSize(10);
     doc.text(dataFormatada, 22, y + 16);
-    doc.text(`${proposta.duracaoHoras} horas`, 68, y + 16);
+    const duracaoPdfTexto =
+      proposta.horaInicio && proposta.horaTermino
+        ? `${proposta.duracaoHoras}h (${proposta.horaInicio}-${proposta.horaTermino})`
+        : `${proposta.duracaoHoras} horas`;
+    doc.text(duracaoPdfTexto, 68, y + 16);
     doc.text(`${proposta.numConvidados} convidados`, 105, y + 16);
     const localCurto = (proposta.localEvento || 'A definir').slice(0, 28);
     doc.text(localCurto, 142, y + 16);
@@ -299,7 +307,7 @@ window.PdfGenerator = {
       doc.setFont('helvetica', 'normal');
       doc.setFontSize(8.5);
       const splitObs = doc.splitTextToSize(String(proposta.observacoesProposta).trim(), 170);
-      const linhasExibidas = splitObs.slice(0, 10);
+      const linhasExibidas = splitObs.slice(0, 25);
       const alturaBoxObs = Math.max(18, 10 + linhasExibidas.length * 4.2);
 
       if (y + alturaBoxObs > 250) {
@@ -371,8 +379,9 @@ window.PdfGenerator = {
 
     doc.setFont('helvetica', 'normal');
     doc.setFontSize(8.5);
+    const isMescladaChecklist = Store.isPropostaLinhasMescladas(proposta);
     doc.text(
-      `Convidados: ${proposta.numConvidados}  |  Linha: ${proposta.linhaInsumos}  |  Custo Est. Compra: ${Store.formatCurrency(
+      `Convidados: ${proposta.numConvidados}  |  Linha: ${isMescladaChecklist ? 'Mesclada' : proposta.linhaInsumos}  |  Custo Est. Compra: ${Store.formatCurrency(
         dadosChecklist.somaCustoEstimado
       )}`,
       14,
@@ -532,23 +541,47 @@ window.PdfGenerator = {
     desenharCabecalhoTabela(y);
     y += 10;
 
-    // Agrupar por categoria e ordenar
-    const grupos = {};
-    itens.forEach((it) => {
-      const cat = (it.categoria || 'Outros').trim();
-      if (!grupos[cat]) grupos[cat] = [];
-      grupos[cat].push(it);
-    });
+    // Agrupar e ordenar por situação: 1º Completos > 2º Incompletos > 3º Zerados (e alfabético)
+    const classificarSituacao = (it) => {
+      const nec = Math.max(1, Math.round(Number(it.quantidade) || 1));
+      const tenho = it.qtdTenho !== undefined ? Math.max(0, Math.round(Number(it.qtdTenho) || 0)) : nec;
+      if (tenho === 0) return 3;
+      if (tenho < nec || Boolean(it.pendente)) return 2;
+      return 1;
+    };
 
-    const categorias = Object.keys(grupos).sort((a, b) => {
-      if (a === 'Outros') return 1;
-      if (b === 'Outros') return -1;
-      return a.localeCompare(b, 'pt-BR');
-    });
+    const gruposStatus = [
+      {
+        codigo: 1,
+        titulo: 'ITENS COMPLETOS',
+        corTexto: [22, 101, 52],
+        corBg: [236, 253, 245],
+        itens: itens
+          .filter((it) => classificarSituacao(it) === 1)
+          .sort((a, b) => (a.descricao || '').localeCompare(b.descricao || '', 'pt-BR'))
+      },
+      {
+        codigo: 2,
+        titulo: 'ITENS INCOMPLETOS / FALTA COMPLETAR',
+        corTexto: [180, 83, 9],
+        corBg: [255, 251, 235],
+        itens: itens
+          .filter((it) => classificarSituacao(it) === 2)
+          .sort((a, b) => (a.descricao || '').localeCompare(b.descricao || '', 'pt-BR'))
+      },
+      {
+        codigo: 3,
+        titulo: 'ITENS ZERADOS / EM FALTA',
+        corTexto: [185, 28, 28],
+        corBg: [254, 242, 242],
+        itens: itens
+          .filter((it) => classificarSituacao(it) === 3)
+          .sort((a, b) => (a.descricao || '').localeCompare(b.descricao || '', 'pt-BR'))
+      }
+    ].filter((g) => g.itens.length > 0);
 
-    categorias.forEach((cat) => {
-      const itensCat = grupos[cat];
-      itensCat.sort((a, b) => (a.descricao || '').localeCompare(b.descricao || '', 'pt-BR'));
+    gruposStatus.forEach((grupo) => {
+      const itensGrupo = grupo.itens;
 
       if (y > 265) {
         doc.addPage();
@@ -557,16 +590,16 @@ window.PdfGenerator = {
         y += 10;
       }
 
-      // Linha de subcabeçalho de categoria
-      doc.setFillColor(248, 250, 252);
+      // Linha de subcabeçalho de situação
+      doc.setFillColor(...grupo.corBg);
       doc.rect(14, y - 1, 182, 6, 'F');
       doc.setFont('helvetica', 'bold');
       doc.setFontSize(7.5);
-      doc.setTextColor(37, 99, 235);
-      doc.text(`▸ ${cat.toUpperCase()} (${itensCat.length} ${itensCat.length === 1 ? 'item' : 'itens'})`, 16, y + 3.5);
+      doc.setTextColor(...grupo.corTexto);
+      doc.text(`${grupo.titulo} (${itensGrupo.length} ${itensGrupo.length === 1 ? 'item' : 'itens'})`, 16, y + 3.5);
       y += 6.5;
 
-      itensCat.forEach((it) => {
+      itensGrupo.forEach((it) => {
         if (y > 272) {
           doc.addPage();
           y = 20;

@@ -13,6 +13,16 @@ window.App = {
       this.atualizarBadgesMenu();
     });
 
+    // Fechar modal aberto ao pressionar tecla ESC
+    window.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') {
+        const modalRoot = document.getElementById('modal-root');
+        if (modalRoot && modalRoot.innerHTML.trim() !== '') {
+          this.fecharModal();
+        }
+      }
+    });
+
     // Registrar Service Worker para PWA
     if ('serviceWorker' in navigator) {
       navigator.serviceWorker.register('./sw.js').catch(() => {});
@@ -49,6 +59,8 @@ window.App = {
   },
 
   navegarPara(abaId) {
+    // Sempre fechar qualquer modal aberto ao trocar de aba
+    this.fecharModal();
     this.abaAtiva = abaId;
 
     // Atualizar botões da Sidebar e Mobile Nav
@@ -73,6 +85,9 @@ window.App = {
     switch (abaId) {
       case 'home':
         if (window.TelaHome) TelaHome.render();
+        break;
+      case 'agenda':
+        if (window.AbaAgenda) AbaAgenda.render();
         break;
       case 'insumos':
         Aba1Insumos.render();
@@ -107,6 +122,7 @@ window.App = {
 
   atualizarBadgesMenu() {
     const mapCount = {
+      agenda: (Store.state.tarefas || []).filter((t) => t.status !== 'CONCLUIDA').length,
       insumos: Store.state.insumos?.length || 0,
       servicos: Store.state.servicos?.length || 0,
       drinques: Store.state.drinques?.length || 0,
@@ -127,6 +143,10 @@ window.App = {
     const modalRoot = document.getElementById('modal-root');
     if (!modalRoot) return;
     modalRoot.innerHTML = htmlContent;
+    const firstEl = modalRoot.firstElementChild;
+    if (firstEl) {
+      firstEl.classList.add('fixed', 'inset-0', 'z-50', 'flex', 'items-center', 'justify-center', 'p-4', 'modal-backdrop', 'overflow-y-auto');
+    }
     if (window.lucide) window.lucide.createIcons();
   },
 

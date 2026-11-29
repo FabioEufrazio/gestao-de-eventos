@@ -174,6 +174,10 @@ window.FirebaseService = {
           itens: stateLimpo.propostas || [],
           atualizadoEm: agora
         }),
+        col.doc('tarefas').set({
+          itens: stateLimpo.tarefas || [],
+          atualizadoEm: agora
+        }),
         col.doc('checklists').set({
           checklists: stateLimpo.checklists || {},
           checklistsUtensilios: stateLimpo.checklistsUtensilios || {},
@@ -237,6 +241,8 @@ window.FirebaseService = {
           novoEstado.clientes = data.itens;
         } else if (id === 'propostas' && Array.isArray(data.itens)) {
           novoEstado.propostas = data.itens;
+        } else if (id === 'tarefas' && Array.isArray(data.itens)) {
+          novoEstado.tarefas = data.itens;
         } else if (id === 'checklists') {
           if (data.checklists) novoEstado.checklists = data.checklists;
           if (data.checklistsUtensilios) novoEstado.checklistsUtensilios = data.checklistsUtensilios;

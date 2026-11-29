@@ -523,7 +523,9 @@ window.Aba6Checklist = {
         <div class="px-5 py-3.5 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
           <div class="flex items-center gap-2">
             <span class="text-xs font-bold uppercase tracking-wider text-slate-700">${dados.nomeLista}</span>
-            <span class="text-xs px-2 py-0.5 rounded-full font-semibold bg-blue-100 text-blue-800">Linha ${proposta.linhaInsumos}</span>
+            <span class="text-xs px-2 py-0.5 rounded-full font-semibold ${
+              Store.isPropostaLinhasMescladas(proposta) ? 'bg-purple-100 text-purple-800 border border-purple-200' : 'bg-blue-100 text-blue-800'
+            }">${Store.isPropostaLinhasMescladas(proposta) ? 'Linha mesclada' : 'Linha ' + proposta.linhaInsumos}</span>
           </div>
           <div class="flex items-center gap-3">
             <button

@@ -7,6 +7,63 @@ window.Aba5Propostas = {
   filtroStatusLista: 'TODOS',
   painelFinanceiroRecuado: localStorage.getItem('calc_painel_recuado') === 'true',
   snapshotReferencia: null,
+  editandoObservacoes: false,
+  blocosRecolhidos: (() => {
+    try {
+      return JSON.parse(localStorage.getItem('calc_blocos_recolhidos') || '{}');
+    } catch {
+      return {};
+    }
+  })(),
+
+  isBlocoRecolhido(blocoId) {
+    return Boolean(this.blocosRecolhidos && this.blocosRecolhidos[blocoId]);
+  },
+
+  toggleBloco(blocoId) {
+    if (!this.blocosRecolhidos) this.blocosRecolhidos = {};
+    this.blocosRecolhidos[blocoId] = !this.blocosRecolhidos[blocoId];
+    try {
+      localStorage.setItem('calc_blocos_recolhidos', JSON.stringify(this.blocosRecolhidos));
+    } catch {}
+    this.render();
+  },
+
+  expandirTodosOsBlocos() {
+    this.blocosRecolhidos = {};
+    try {
+      localStorage.setItem('calc_blocos_recolhidos', JSON.stringify(this.blocosRecolhidos));
+    } catch {}
+    this.render();
+    App.mostrarToast('Todas as 7 seções foram expandidas.');
+  },
+
+  recolherTodosOsBlocos() {
+    this.blocosRecolhidos = {
+      'bloco-1': true,
+      'bloco-2': true,
+      'bloco-3': true,
+      'bloco-4': true,
+      'bloco-5': true,
+      'bloco-6': true,
+      'bloco-7': true
+    };
+    try {
+      localStorage.setItem('calc_blocos_recolhidos', JSON.stringify(this.blocosRecolhidos));
+    } catch {}
+    this.render();
+    App.mostrarToast('Todas as 7 seções foram recolhidas.');
+  },
+
+  esc(str) {
+    if (!str) return '';
+    return String(str)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  },
 
   atualizarSnapshotReferencia() {
     if (!this.propostaAtual) {
@@ -23,6 +80,8 @@ window.Aba5Propostas = {
       clienteId: p.clienteId || '',
       nomeEvento: (p.nomeEvento || '').trim(),
       dataEvento: p.dataEvento || '',
+      horaInicio: p.horaInicio || '',
+      horaTermino: p.horaTermino || '',
       localEvento: (p.localEvento || '').trim(),
       numConvidados: Number(p.numConvidados) || 100,
       duracaoHoras: Number(p.duracaoHoras) || 6,
@@ -63,6 +122,8 @@ window.Aba5Propostas = {
       clienteId: '',
       nomeEvento: '',
       dataEvento: new Date().toISOString().slice(0, 10),
+      horaInicio: '',
+      horaTermino: '',
       localEvento: '',
       numConvidados: 100,
       duracaoHoras: 6,
@@ -116,8 +177,14 @@ window.Aba5Propostas = {
     }
 
     const consolidado = Store.consolidarProposta(p);
-    const clientes = Store.state.clientes || [];
+    const clientes = [...(Store.state.clientes || [])].sort((a, b) =>
+      (a.nome || '').localeCompare(b.nome || '', 'pt-BR', { sensitivity: 'base' })
+    );
     const clienteObj = clientes.find((c) => c.id === p.clienteId);
+    const propostasSalvas = Store.state.propostas || [];
+    const propostasDesteCli = clienteObj
+      ? propostasSalvas.filter((pr) => pr.clienteId === clienteObj.id)
+      : [];
     const drinquesDisponiveis = [...(Store.state.drinques || [])].sort((a, b) =>
       (a.nome || '').localeCompare(b.nome || '', 'pt-BR', { sensitivity: 'base' })
     );
@@ -130,7 +197,14 @@ window.Aba5Propostas = {
 
     const servicosDisponiveis = Store.state.servicos || [];
     const insumosDisponiveis = Store.state.insumos || [];
-    const propostasSalvas = Store.state.propostas || [];
+
+    const rec1 = this.isBlocoRecolhido('bloco-1');
+    const rec2 = this.isBlocoRecolhido('bloco-2');
+    const rec3 = this.isBlocoRecolhido('bloco-3');
+    const rec4 = this.isBlocoRecolhido('bloco-4');
+    const rec5 = this.isBlocoRecolhido('bloco-5');
+    const rec6 = this.isBlocoRecolhido('bloco-6');
+    const rec7 = this.isBlocoRecolhido('bloco-7');
 
     if (this.modoVisualizacao === 'LISTA') {
       container.innerHTML = this.renderListaHtml(propostasSalvas, clientes, p);
@@ -146,27 +220,52 @@ window.Aba5Propostas = {
       </div>
 
       <!-- Barra Superior da Proposta -->
-      <div class="bg-white border border-slate-200 rounded-2xl p-4 shadow-xs mb-5 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
-        <!-- Esquerda: Cliente em Alto Destaque + Identificação + Seletor de Proposta em Baixo -->
-        <div class="space-y-2.5 min-w-0 flex-1">
-          <!-- Linha do Nome do Cliente em Destaque -->
+      <div class="bg-white border border-slate-200 rounded-2xl p-4 shadow-xs mb-5 flex flex-col lg:flex-row lg:items-start lg:justify-between gap-4">
+        <!-- Esquerda: Busca por Nome/Proposta + Cliente Selecionado + Propostas + Tarefas/Agenda -->
+        <div class="space-y-3 min-w-0 flex-1">
+          <!-- Linha 1: Campo de Busca por Nome ou Proposta + Nome do Cliente Selecionado -->
           <div class="flex items-center gap-2.5 flex-wrap">
             <div class="w-9 h-9 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center shrink-0 border border-blue-100">
               <i data-lucide="user" class="w-5 h-5"></i>
             </div>
-            
-            <div class="flex items-center gap-2 flex-wrap">
-              <span class="text-xs font-bold uppercase tracking-wider text-slate-400">Cliente:</span>
-              <h2 class="text-xl font-black text-slate-900 tracking-tight">
-                ${clienteObj ? clienteObj.nome : '<span class="text-amber-600 italic font-semibold">Nenhum cliente selecionado</span>'}
-              </h2>
+
+            <div class="flex items-center gap-2.5 flex-wrap flex-1 min-w-0">
+              <!-- Campo de Busca por Nome do Cliente ou Proposta do Evento -->
+              <div class="relative w-full sm:w-72">
+                <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"></i>
+                <input
+                  type="text"
+                  id="input-busca-cliente-topo"
+                  placeholder="Buscar cliente ou proposta do evento..."
+                  oninput="Aba5Propostas.aoDigitarBuscaTopo(this.value)"
+                  onfocus="Aba5Propostas.aoDigitarBuscaTopo(this.value)"
+                  autocomplete="off"
+                  class="w-full pl-9 pr-8 py-1.5 text-xs font-semibold text-slate-800 bg-slate-50 hover:bg-slate-100/80 focus:bg-white rounded-xl border border-slate-200 focus:border-blue-500 focus:outline-none transition shadow-2xs"
+                />
+                <div
+                  id="dropdown-resultados-busca-topo"
+                  class="hidden absolute left-0 right-0 top-full mt-1.5 bg-white border border-slate-200 rounded-xl shadow-xl z-40 max-h-64 overflow-y-auto divide-y divide-slate-100"
+                ></div>
+              </div>
+
+              <!-- Botão rápido de adicionar novo cliente -->
+              <button
+                type="button"
+                onclick="Aba5Propostas.cadastrarClienteRapido()"
+                class="p-1.5 text-blue-600 hover:text-blue-800 hover:bg-blue-50 rounded-lg border border-blue-200 transition shadow-2xs shrink-0"
+                title="Cadastrar Novo Cliente Agora"
+              >
+                <i data-lucide="user-plus" class="w-4 h-4"></i>
+              </button>
 
               ${
-                clienteObj?.contato
-                  ? `<span class="inline-flex items-center gap-1 text-xs text-slate-600 font-medium bg-slate-100 px-2 py-0.5 rounded-md border border-slate-200">
-                      <i data-lucide="phone" class="w-3 h-3 text-slate-400"></i>
-                      <span>${clienteObj.contato}</span>
-                    </span>`
+                clienteObj
+                  ? `
+                    <div class="inline-flex items-center gap-2 bg-blue-50/60 border border-blue-200 px-3 py-1 rounded-xl">
+                      <span class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Cliente:</span>
+                      <span class="text-sm sm:text-base font-black text-slate-900 truncate max-w-[240px]">${clienteObj.nome}</span>
+                    </div>
+                  `
                   : ''
               }
 
@@ -189,61 +288,148 @@ window.Aba5Propostas = {
               </span>
 
               ${
-                clienteObj
-                  ? (() => {
-                      const propostasDesteCli = (Store.state.propostas || []).filter((pr) => pr.clienteId === clienteObj.id);
-                      if (propostasDesteCli.length > 1) {
-                        return `
-                          <button
-                            type="button"
-                            onclick="Aba5Propostas.abrirComparativoPropostasCliente('${clienteObj.id}')"
-                            class="inline-flex items-center gap-1.5 text-[11px] font-bold text-blue-700 bg-blue-50 hover:bg-blue-100 border border-blue-300 px-2.5 py-0.5 rounded-lg transition shadow-2xs hover:scale-102 cursor-pointer"
-                            title="Ver e comparar as ${propostasDesteCli.length} propostas deste cliente lado a lado"
-                          >
-                            <i data-lucide="columns-2" class="w-3.5 h-3.5 text-blue-600"></i>
-                            <span>Ver Lado a Lado (${propostasDesteCli.length})</span>
-                          </button>
-                        `;
-                      }
-                      return '';
-                    })()
+                clienteObj && propostasDesteCli.length > 1
+                  ? `
+                    <button
+                      type="button"
+                      onclick="Aba5Propostas.abrirComparativoPropostasCliente('${clienteObj.id}')"
+                      class="inline-flex items-center gap-1.5 text-[11px] font-bold text-blue-700 bg-blue-50 hover:bg-blue-100 border border-blue-300 px-2.5 py-0.5 rounded-lg transition shadow-2xs hover:scale-102 cursor-pointer"
+                      title="Ver e comparar as ${propostasDesteCli.length} propostas deste cliente lado a lado"
+                    >
+                      <i data-lucide="columns-2" class="w-3.5 h-3.5 text-blue-600"></i>
+                      <span>Ver Lado a Lado (${propostasDesteCli.length})</span>
+                    </button>
+                  `
                   : ''
               }
             </div>
           </div>
 
-          <!-- Linha de Baixo: Seletor com a Pastinha + Nome do Evento -->
+          <!-- Linha 2: Seletor de Eventos/Propostas DESTE CLIENTE (Fica em branco se não houver proposta salva para o cliente) -->
+          ${
+            clienteObj && propostasDesteCli.length > 0
+              ? `
           <div class="flex items-center gap-3 flex-wrap">
-            <!-- Campo com a Pastinha (em baixo do nome) -->
-            <div class="flex items-center bg-slate-50 border border-slate-200 hover:border-blue-300 hover:bg-white rounded-xl px-2.5 py-1.5 shadow-2xs transition" title="Alternar proposta salva">
+            <div class="flex items-center bg-slate-50 border border-slate-200 hover:border-blue-300 hover:bg-white rounded-xl px-2.5 py-1.5 shadow-2xs transition" title="Alternar evento ou proposta deste cliente">
               <i data-lucide="folder-open" class="w-4 h-4 text-blue-600 mr-2 shrink-0"></i>
-              <span class="text-xs font-semibold text-slate-500 mr-1.5">Proposta:</span>
+              <span class="text-xs font-semibold text-slate-500 mr-1.5">Evento / Proposta:</span>
               <select
+                id="seletor-proposta-topo"
                 onchange="Aba5Propostas.carregarPropostaPorId(this.value)"
-                class="text-xs font-bold text-slate-800 bg-transparent focus:outline-none cursor-pointer pr-1 max-w-[240px] sm:max-w-xs truncate"
+                class="text-xs font-bold text-slate-800 bg-transparent focus:outline-none cursor-pointer pr-1 max-w-[260px] sm:max-w-md truncate"
               >
-                <option value="__NOVA__" ${!p.id ? 'selected' : ''}>+ [Nova Proposta em Branco]</option>
-                ${propostasSalvas
+                ${propostasDesteCli
                   .map(
                     (prop) =>
                       `<option value="${prop.id}" ${p.id === prop.id ? 'selected' : ''}>${prop.codigo} • ${
-                        prop.nomeEvento
+                        prop.nomeEvento || 'Evento sem nome'
                       } (${prop.status || 'Em Aberto'})</option>`
                   )
                   .join('')}
+                <option value="__NOVA_DESTE_CLIENTE__">+ Criar Nova Proposta para ${clienteObj.nome}</option>
+                <option disabled>──────────</option>
+                <option value="__TODAS__">🔍 Ver todas as propostas no Histórico Geral</option>
               </select>
             </div>
 
-            ${
-              p.nomeEvento
-                ? `<span class="text-xs text-slate-600 font-medium flex items-center gap-1.5 bg-slate-50 border border-slate-200/80 rounded-xl px-2.5 py-1.5 shadow-2xs">
-                    <i data-lucide="calendar" class="w-3.5 h-3.5 text-blue-600"></i>
-                    <span class="text-slate-400 text-[11px]">Evento:</span>
-                    <strong class="text-slate-800 font-bold">${p.nomeEvento}</strong>
-                  </span>`
-                : ''
-            }
+            <!-- Badge do Evento Atual -->
+            <span
+              id="badge-nome-evento-topo"
+              class="text-xs text-slate-600 font-medium flex items-center gap-1.5 bg-slate-50 border border-slate-200/80 rounded-xl px-2.5 py-1.5 shadow-2xs ${p.nomeEvento ? '' : 'hidden'}"
+            >
+              <i data-lucide="calendar" class="w-3.5 h-3.5 text-blue-600"></i>
+              <span class="text-slate-400 text-[11px]">Evento:</span>
+              <strong id="badge-nome-evento-texto" class="text-slate-800 font-bold">${p.nomeEvento || ''}</strong>
+            </span>
           </div>
+              `
+              : ''
+          }
+
+          <!-- Linha 3: Tarefas, Agenda e Compromissos deste Cliente / Evento -->
+          ${(() => {
+            const todasTarefas = Store.state.tarefas || [];
+            const tarefasRelacionadas = todasTarefas
+              .filter((t) => (clienteObj && t.clienteId === clienteObj.id) || (p.id && t.propostaId === p.id))
+              .sort((a, b) => {
+                if (a.status === 'CONCLUIDA' && b.status !== 'CONCLUIDA') return 1;
+                if (a.status !== 'CONCLUIDA' && b.status === 'CONCLUIDA') return -1;
+                return (a.dataPrazo || '9999-99-99').localeCompare(b.dataPrazo || '9999-99-99');
+              });
+            const pendentes = tarefasRelacionadas.filter((t) => t.status !== 'CONCLUIDA');
+
+            const pillsTarefasHtml = tarefasRelacionadas
+              .slice(0, 4)
+              .map((t) => {
+                const conc = t.status === 'CONCLUIDA';
+                let dataFmt = t.dataPrazo || '';
+                if (dataFmt.includes('-')) {
+                  const pts = dataFmt.split('-');
+                  dataFmt = `${pts[2]}/${pts[1]}/${pts[0]}`;
+                }
+                return `
+                  <div class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-xs transition ${
+                    conc
+                      ? 'bg-slate-50 border-slate-200 text-slate-400 line-through'
+                      : 'bg-amber-50/80 border-amber-300 text-amber-900 font-semibold shadow-2xs'
+                  }">
+                    <button
+                      type="button"
+                      onclick="AbaAgenda.toggleConclusaoTarefa('${t.id}')"
+                      class="w-3.5 h-3.5 rounded border flex items-center justify-center shrink-0 cursor-pointer ${
+                        conc ? 'bg-emerald-600 border-emerald-600 text-white' : 'bg-white border-amber-400 hover:border-blue-600'
+                      }"
+                      title="${conc ? 'Reabrir tarefa' : 'Concluir tarefa'}"
+                    >
+                      ${conc ? '<i data-lucide="check" class="w-2.5 h-2.5"></i>' : ''}
+                    </button>
+                    <span
+                      onclick="AbaAgenda.abrirModalTarefa('${t.id}')"
+                      class="cursor-pointer hover:underline truncate max-w-[200px]"
+                      title="${t.titulo}${t.descricao ? ' — ' + t.descricao : ''}"
+                    >${t.titulo}</span>
+                    ${dataFmt ? `<span class="text-[10px] px-1.5 py-0.2 rounded bg-white/80 text-slate-600 font-medium">${dataFmt}</span>` : ''}
+                  </div>
+                `;
+              })
+              .join('');
+
+            return `
+              <div class="pt-2 border-t border-slate-100 flex items-center gap-2 flex-wrap">
+                <span class="text-[11px] font-bold uppercase tracking-wider text-slate-500 flex items-center gap-1">
+                  <i data-lucide="calendar-clock" class="w-3.5 h-3.5 text-amber-600"></i>
+                  <span>Agenda / Tarefas:</span>
+                </span>
+
+                ${
+                  tarefasRelacionadas.length > 0
+                    ? `
+                      ${pillsTarefasHtml}
+                      ${
+                        clienteObj
+                          ? `<button
+                              type="button"
+                              onclick="Aba4Clientes.verTarefasDoCliente('${clienteObj.id}')"
+                              class="text-[11px] font-bold text-blue-600 hover:underline px-1.5 py-0.5"
+                            >Ver todas (${tarefasRelacionadas.length})</button>`
+                          : ''
+                      }
+                    `
+                    : `<span class="text-xs text-slate-400 italic">${clienteObj ? 'Nenhuma atividade agendada para este cliente' : 'Selecione um cliente ou agende uma atividade'}</span>`
+                }
+
+                <button
+                  type="button"
+                  onclick="Aba5Propostas.criarAtividadeParaEventoAtual()"
+                  class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-bold bg-amber-500 hover:bg-amber-600 text-white shadow-2xs transition cursor-pointer"
+                  title="Criar nova tarefa, lembrete ou compromisso na agenda para este cliente e evento"
+                >
+                  <i data-lucide="plus" class="w-3.5 h-3.5"></i>
+                  <span>+ Criar Atividade / Tarefa</span>
+                </button>
+              </div>
+            `;
+          })()}
         </div>
 
         <!-- Direita: Botões de Ação (Mantidos) -->
@@ -302,21 +488,66 @@ window.Aba5Propostas = {
         <!-- COLUNA ESQUERDA (8 ou 12 cols se painel recuado): Dados do Evento + Composição -->
         <div class="${this.painelFinanceiroRecuado ? 'xl:col-span-12' : 'xl:col-span-8'} space-y-6">
 
+          <!-- Barra de Ações Rápidas: Expandir / Recolher Todas as 7 Seções -->
+          <div class="flex items-center justify-between text-xs text-slate-500 bg-white/80 backdrop-blur-xs border border-slate-200 rounded-xl px-4 py-2.5 shadow-2xs">
+            <span class="font-bold text-slate-700 flex items-center gap-2">
+              <i data-lucide="layers" class="w-4 h-4 text-blue-600"></i>
+              <span>7 Seções do Orçamento</span>
+            </span>
+            <div class="flex items-center gap-2">
+              <button
+                type="button"
+                onclick="Aba5Propostas.expandirTodosOsBlocos()"
+                class="btn-secondary py-1 px-2.5 text-xs text-slate-700 font-semibold hover:text-blue-600 hover:border-blue-300 shadow-2xs flex items-center gap-1.5"
+                title="Expandir todas as 7 seções"
+              >
+                <i data-lucide="chevrons-down" class="w-3.5 h-3.5 text-blue-600"></i>
+                <span>Expandir Tudo</span>
+              </button>
+              <button
+                type="button"
+                onclick="Aba5Propostas.recolherTodosOsBlocos()"
+                class="btn-secondary py-1 px-2.5 text-xs text-slate-700 font-semibold hover:text-blue-600 hover:border-blue-300 shadow-2xs flex items-center gap-1.5"
+                title="Recolher todas as 7 seções para uma visualização compacta e limpa"
+              >
+                <i data-lucide="chevrons-up" class="w-3.5 h-3.5 text-blue-600"></i>
+                <span>Recolher Tudo</span>
+              </button>
+            </div>
+          </div>
+
           <!-- BLOCO 1: Cabeçalho do Evento & Seleção da Linha (A, B, C) -->
-          <div class="bg-white border border-slate-200 rounded-2xl p-5 shadow-sm">
-            <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 pb-4 mb-4 border-b border-slate-100">
-              <div class="flex items-center gap-2">
-                <div class="w-8 h-8 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center">
+          <div class="bg-white border border-slate-200 rounded-2xl p-5 shadow-sm space-y-4">
+            <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 ${rec1 ? '' : 'pb-4 border-b border-slate-100'}">
+              <div 
+                class="flex items-center gap-2 cursor-pointer select-none group min-w-0"
+                onclick="Aba5Propostas.toggleBloco('bloco-1')"
+                title="${rec1 ? 'Clique para expandir' : 'Clique para recolher'}"
+              >
+                <div class="w-8 h-8 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center shrink-0 group-hover:bg-blue-100 transition">
                   <i data-lucide="calendar-heart" class="w-4 h-4"></i>
                 </div>
-                <div>
-                  <h2 class="text-base font-bold text-slate-900">1. Parâmetros e Dados do Evento</h2>
+                <div class="min-w-0">
+                  <div class="flex items-center gap-2 flex-wrap">
+                    <h2 class="text-base font-bold text-slate-900 group-hover:text-blue-600 transition">1. Parâmetros e Dados do Evento</h2>
+                    ${
+                      Store.isPropostaLinhasMescladas(p)
+                        ? `<span class="text-xs font-bold bg-purple-50 text-purple-800 border border-purple-200 px-2.5 py-0.5 rounded-full">
+                            Linha mesclada
+                          </span>`
+                        : rec1
+                        ? `<span class="text-xs font-bold bg-blue-50 text-blue-700 border border-blue-200 px-2.5 py-0.5 rounded-full">
+                            ${p.numConvidados} convidados • ${p.duracaoHoras}h • Linha ${p.linhaInsumos}
+                          </span>`
+                        : ''
+                    }
+                  </div>
                   <p class="text-xs text-slate-500">Código: <strong class="font-mono text-slate-700">${p.codigo}</strong></p>
                 </div>
               </div>
 
-              <!-- Status da Proposta -->
-              <div class="flex items-center gap-2">
+              <!-- Status da Proposta + Botão Recolher -->
+              <div class="flex items-center gap-2 shrink-0">
                 <label class="text-xs font-semibold text-slate-600">Status:</label>
                 <select
                   onchange="Aba5Propostas.atualizarCampo('status', this.value)"
@@ -336,47 +567,71 @@ window.Aba5Propostas = {
                     .map((st) => `<option value="${st}" ${p.status === st ? 'selected' : ''}>${st}</option>`)
                     .join('')}
                 </select>
+                <button
+                  type="button"
+                  onclick="Aba5Propostas.toggleBloco('bloco-1')"
+                  class="p-1.5 text-slate-400 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition ml-1"
+                  title="${rec1 ? 'Expandir seção' : 'Recolher seção'}"
+                >
+                  <i data-lucide="${rec1 ? 'chevron-down' : 'chevron-up'}" class="w-4 h-4"></i>
+                </button>
               </div>
             </div>
 
+            <!-- Conteúdo Bloco 1 (Recolhe Tudo) -->
+            <div class="${rec1 ? 'hidden' : 'space-y-4'}">
+
             <div class="grid grid-cols-1 md:grid-cols-12 gap-4">
-              <!-- Cliente com botão + rápido -->
-              <div class="md:col-span-6">
-                <label class="block text-xs font-semibold text-slate-700 mb-1">Cliente (Aba 4) *</label>
-                <div class="flex items-center gap-1.5">
-                  <select
-                    onchange="Aba5Propostas.atualizarCampo('clienteId', this.value)"
-                    class="input-minimal flex-1"
-                  >
-                    <option value="">Selecione um cliente...</option>
-                    ${clientes
-                      .map(
-                        (c) =>
-                          `<option value="${c.id}" ${p.clienteId === c.id ? 'selected' : ''}>${c.nome}${
-                            c.contato ? ' • ' + c.contato : ''
-                          }</option>`
-                      )
-                      .join('')}
-                  </select>
-                  <button
-                    type="button"
-                    onclick="Aba5Propostas.cadastrarClienteRapido()"
-                    class="btn-secondary px-2.5 py-2 shrink-0 text-blue-600 border-blue-200 hover:bg-blue-50"
-                    title="Cadastrar novo cliente agora"
-                  >
-                    <i data-lucide="user-plus" class="w-4 h-4"></i>
-                  </button>
+              <!-- Card Seguro: Cliente Vinculado a este Orçamento -->
+              <div class="md:col-span-5">
+                <label class="block text-xs font-semibold text-slate-700 mb-1 flex items-center justify-between">
+                  <span>Cliente Vinculado *</span>
+                  <span class="text-[10px] text-slate-400 font-normal">Módulo CRM</span>
+                </label>
+                <div class="bg-slate-50 border border-slate-200/90 hover:border-slate-300 rounded-xl px-3.5 py-2 flex items-center justify-between gap-3 min-h-[46px]">
+                  <div class="min-w-0 flex-1">
+                    <div class="text-xs font-black text-slate-900 truncate">
+                      ${clienteObj ? clienteObj.nome : '<span class="text-amber-600 font-bold italic">Nenhum cliente selecionado</span>'}
+                    </div>
+                  </div>
+                  <div class="flex items-center gap-1 shrink-0">
+                    <button
+                      type="button"
+                      onclick="Aba5Propostas.abrirModalTrocarCliente()"
+                      class="btn-secondary text-[11px] py-1 px-2.5 text-blue-700 font-bold border-blue-200 hover:bg-blue-50/80 shadow-2xs"
+                      title="Alterar ou transferir cliente desta proposta com segurança"
+                    >
+                      <i data-lucide="arrow-left-right" class="w-3 h-3"></i>
+                      <span>Trocar</span>
+                    </button>
+                    ${
+                      !clienteObj
+                        ? `<button
+                            type="button"
+                            onclick="Aba5Propostas.cadastrarClienteRapido()"
+                            class="btn-primary text-[11px] py-1 px-2 font-bold shadow-2xs"
+                            title="Cadastrar Novo Cliente"
+                          >
+                            <i data-lucide="user-plus" class="w-3 h-3"></i>
+                          </button>`
+                        : ''
+                    }
+                  </div>
                 </div>
               </div>
 
-              <!-- Nome do Evento -->
-              <div class="md:col-span-6">
-                <label class="block text-xs font-semibold text-slate-700 mb-1">Nome do Evento *</label>
+              <!-- Nome do Evento (Focado e Limpo) -->
+              <div class="md:col-span-7">
+                <label class="block text-xs font-semibold text-slate-700 mb-1 flex items-center justify-between">
+                  <span>Nome do Evento *</span>
+                  <span class="text-[10px] text-slate-400 font-normal">Ex: Casamento, Aniversário 30 Anos, Confraternização</span>
+                </label>
                 <input
                   type="text"
-                  value="${p.nomeEvento}"
-                  oninput="Aba5Propostas.atualizarCampoSemRender('nomeEvento', this.value)"
-                  placeholder="Ex: Casamento Juliana & Pedro"
+                  id="input-nome-evento-bloco1"
+                  value="${p.nomeEvento || ''}"
+                  oninput="Aba5Propostas.aoDigitarNomeEvento(this.value)"
+                  placeholder="Ex: Casamento no Campo, Aniversário 30 Anos, Confraternização"
                   class="input-minimal font-semibold"
                 />
               </div>
@@ -392,13 +647,109 @@ window.Aba5Propostas = {
                 />
               </div>
 
+              <!-- Horário de Início -->
+              <div class="md:col-span-3">
+                <label class="block text-xs font-semibold text-slate-700 mb-1">Horário de Início</label>
+                ${(() => {
+                  const [hhIni = '', mmIni = ''] = (p.horaInicio || '').includes(':') ? p.horaInicio.split(':') : ['', ''];
+                  return `
+                    <div
+                      class="input-minimal flex items-center justify-between cursor-text focus-within:border-blue-600 focus-within:ring-2 focus-within:ring-blue-600/15"
+                      onclick="if(event.target === this) document.getElementById('hora-inicio-hh')?.focus()"
+                    >
+                      <div class="flex items-center gap-0.5 font-semibold text-slate-900">
+                        <input
+                          type="text"
+                          id="hora-inicio-hh"
+                          inputmode="numeric"
+                          maxlength="2"
+                          placeholder="--"
+                          value="${hhIni}"
+                          onfocus="this.select()"
+                          oninput="Aba5Propostas.aoDigitarSegmentoHora('inicio', 'hh', this)"
+                          onkeydown="Aba5Propostas.aoTeclarSegmentoHora('inicio', 'hh', this, event)"
+                          onblur="Aba5Propostas.aoSairSegmentoHora('inicio', 'hh', this)"
+                          class="w-7 text-center bg-transparent border-0 p-0 focus:outline-none focus:bg-blue-100 focus:text-blue-900 rounded selection:bg-blue-600 selection:text-white font-semibold text-sm"
+                          title="Horas de início (00 a 23)"
+                        />
+                        <span class="text-slate-400 font-bold select-none">:</span>
+                        <input
+                          type="text"
+                          id="hora-inicio-mm"
+                          inputmode="numeric"
+                          maxlength="2"
+                          placeholder="--"
+                          value="${mmIni}"
+                          onfocus="this.select()"
+                          oninput="Aba5Propostas.aoDigitarSegmentoHora('inicio', 'mm', this)"
+                          onkeydown="Aba5Propostas.aoTeclarSegmentoHora('inicio', 'mm', this, event)"
+                          onblur="Aba5Propostas.aoSairSegmentoHora('inicio', 'mm', this)"
+                          class="w-7 text-center bg-transparent border-0 p-0 focus:outline-none focus:bg-blue-100 focus:text-blue-900 rounded selection:bg-blue-600 selection:text-white font-semibold text-sm"
+                          title="Minutos de início (00 a 59)"
+                        />
+                      </div>
+                      <i data-lucide="clock" class="w-4 h-4 text-slate-400 pointer-events-none shrink-0"></i>
+                    </div>
+                  `;
+                })()}
+              </div>
+
+              <!-- Horário de Término -->
+              <div class="md:col-span-3">
+                <label class="block text-xs font-semibold text-slate-700 mb-1">Horário de Término</label>
+                ${(() => {
+                  const [hhFim = '', mmFim = ''] = (p.horaTermino || '').includes(':') ? p.horaTermino.split(':') : ['', ''];
+                  return `
+                    <div
+                      class="input-minimal flex items-center justify-between cursor-text focus-within:border-blue-600 focus-within:ring-2 focus-within:ring-blue-600/15"
+                      onclick="if(event.target === this) document.getElementById('hora-termino-hh')?.focus()"
+                    >
+                      <div class="flex items-center gap-0.5 font-semibold text-slate-900">
+                        <input
+                          type="text"
+                          id="hora-termino-hh"
+                          inputmode="numeric"
+                          maxlength="2"
+                          placeholder="--"
+                          value="${hhFim}"
+                          onfocus="this.select()"
+                          oninput="Aba5Propostas.aoDigitarSegmentoHora('termino', 'hh', this)"
+                          onkeydown="Aba5Propostas.aoTeclarSegmentoHora('termino', 'hh', this, event)"
+                          onblur="Aba5Propostas.aoSairSegmentoHora('termino', 'hh', this)"
+                          class="w-7 text-center bg-transparent border-0 p-0 focus:outline-none focus:bg-blue-100 focus:text-blue-900 rounded selection:bg-blue-600 selection:text-white font-semibold text-sm"
+                          title="Horas de término (00 a 23)"
+                        />
+                        <span class="text-slate-400 font-bold select-none">:</span>
+                        <input
+                          type="text"
+                          id="hora-termino-mm"
+                          inputmode="numeric"
+                          maxlength="2"
+                          placeholder="--"
+                          value="${mmFim}"
+                          onfocus="this.select()"
+                          oninput="Aba5Propostas.aoDigitarSegmentoHora('termino', 'mm', this)"
+                          onkeydown="Aba5Propostas.aoTeclarSegmentoHora('termino', 'mm', this, event)"
+                          onblur="Aba5Propostas.aoSairSegmentoHora('termino', 'mm', this)"
+                          class="w-7 text-center bg-transparent border-0 p-0 focus:outline-none focus:bg-blue-100 focus:text-blue-900 rounded selection:bg-blue-600 selection:text-white font-semibold text-sm"
+                          title="Minutos de término (00 a 59)"
+                        />
+                      </div>
+                      <i data-lucide="clock" class="w-4 h-4 text-slate-400 pointer-events-none shrink-0"></i>
+                    </div>
+                  `;
+                })()}
+              </div>
+
               <!-- Duração -->
-              <div class="md:col-span-2">
+              <div class="md:col-span-3">
                 <label class="block text-xs font-semibold text-slate-700 mb-1">Duração (Horas)</label>
                 <input
                   type="number"
+                  id="input-duracao-horas-evento"
                   min="1"
                   max="24"
+                  step="0.5"
                   value="${p.duracaoHoras}"
                   onchange="Aba5Propostas.atualizarCampo('duracaoHoras', Number(this.value))"
                   class="input-minimal text-center font-semibold"
@@ -406,7 +757,7 @@ window.Aba5Propostas = {
               </div>
 
               <!-- Local do Evento -->
-              <div class="md:col-span-7">
+              <div class="md:col-span-12">
                 <label class="block text-xs font-semibold text-slate-700 mb-1">Local / Espaço do Evento</label>
                 <input
                   type="text"
@@ -459,12 +810,12 @@ window.Aba5Propostas = {
                 <span class="text-[11px] text-slate-500">Itens "Sem Linha" entram em todas as opções</span>
               </div>
 
-              <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
                 ${[
                   {
                     id: 'A',
                     titulo: 'Linha A • Premium',
-                    sub: 'Tanqueray, Absolut, Havana Club...',
+                    sub: 'Tanqueray, Absolut, Havana...',
                     corAtiva: 'border-blue-600 bg-blue-50/80 ring-2 ring-blue-600/20'
                   },
                   {
@@ -478,128 +829,225 @@ window.Aba5Propostas = {
                     titulo: 'Linha C • Econômica',
                     sub: 'Seagers, Orloff, Montilla...',
                     corAtiva: 'border-slate-700 bg-slate-100 ring-2 ring-slate-600/20'
+                  },
+                  {
+                    id: 'M',
+                    titulo: 'Linha mesclada',
+                    sub: 'Mesclar Linhas A, B e C',
+                    corAtiva: 'border-purple-600 bg-purple-50/80 ring-2 ring-purple-600/20'
                   }
                 ]
                   .map(
-                    (l) => `
+                    (l) => {
+                      const isMesclada = Store.isPropostaLinhasMescladas(p);
+                      const isSel = l.id === 'M' ? (p.linhaInsumos === 'M' || isMesclada) : (p.linhaInsumos === l.id && !isMesclada);
+                      return `
                   <button
                     type="button"
                     onclick="Aba5Propostas.selecionarLinha('${l.id}')"
-                    class="text-left p-3.5 rounded-xl border transition flex items-start justify-between ${
-                      p.linhaInsumos === l.id ? l.corAtiva : 'border-slate-200 bg-white hover:bg-slate-50'
+                    class="text-left p-2.5 rounded-xl border transition flex items-center justify-between gap-2 ${
+                      isSel ? l.corAtiva : 'border-slate-200 bg-white hover:bg-slate-50'
                     }"
                   >
-                    <div>
-                      <span class="block text-sm font-bold text-slate-900">${l.titulo}</span>
-                      <span class="block text-[11px] text-slate-500 mt-0.5">${l.sub}</span>
+                    <div class="min-w-0 flex-1">
+                      <span class="block text-xs font-bold text-slate-900 leading-tight truncate">${l.titulo}</span>
+                      <span class="block text-[10px] text-slate-500 mt-0.5 leading-snug truncate">${l.sub}</span>
                     </div>
-                    <div class="w-5 h-5 rounded-full border flex items-center justify-center ${
-                      p.linhaInsumos === l.id ? 'border-blue-600 bg-blue-600 text-white' : 'border-slate-300'
+                    <div class="w-4 h-4 rounded-full border shrink-0 flex items-center justify-center text-[10px] font-bold ${
+                      isSel ? (l.id === 'M' ? 'border-purple-600 bg-purple-600 text-white' : 'border-blue-600 bg-blue-600 text-white') : 'border-slate-300'
                     }">
-                      ${p.linhaInsumos === l.id ? '✓' : ''}
+                      ${isSel ? '✓' : ''}
                     </div>
                   </button>
-                `
+                `;
+                    }
                   )
                   .join('')}
               </div>
-
-</div>
+            </div>
+            </div>
           </div>
 
           <!-- BLOCO 2: Seleção de Coquetéis (Cardápio do Evento) -->
-          <div class="bg-white border border-slate-200 rounded-2xl p-5 shadow-sm">
-            <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 pb-4 mb-4 border-b border-slate-100">
-              <div class="flex items-center gap-2">
-                <div class="w-8 h-8 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center">
+          <div class="bg-white border border-slate-200 rounded-2xl p-5 shadow-sm space-y-4">
+            <div class="flex items-center justify-between gap-3 ${rec2 ? '' : 'pb-4 border-b border-slate-100'}">
+              <div 
+                class="flex items-center gap-2.5 cursor-pointer select-none group min-w-0 flex-1"
+                onclick="Aba5Propostas.toggleBloco('bloco-2')"
+                title="${rec2 ? 'Clique para expandir' : 'Clique para recolher'}"
+              >
+                <div class="w-8 h-8 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center shrink-0 group-hover:bg-blue-100 transition">
                   <i data-lucide="martini" class="w-4 h-4"></i>
                 </div>
-                <div>
-                  <h2 class="text-base font-bold text-slate-900">2. Coquetéis Selecionados (Aba 3)</h2>
+                <div class="min-w-0">
+                  <div class="flex items-center gap-2 flex-wrap">
+                    <h2 class="text-base font-bold text-slate-900 group-hover:text-blue-600 transition">2. Coquetéis Selecionados (Cardápio do Bar)</h2>
+                    <span class="text-xs font-bold px-2.5 py-0.5 rounded-full ${
+                      (p.coqueteis?.length || 0) > 0 ? 'bg-blue-100 text-blue-800' : 'bg-slate-100 text-slate-500'
+                    }">
+                      ${p.coqueteis?.length || 0} drinque(s)
+                    </span>
+                  </div>
                   <p class="text-xs text-slate-500">Cardápio de drinques selecionados para o atendimento do bar.</p>
                 </div>
               </div>
 
-              <!-- Adicionar Drinque -->
-              <div class="flex items-center gap-2 flex-wrap">
+              <!-- Botão Recolher (Sempre no topo à direita como nos outros blocos) -->
+              <div class="flex items-center gap-2 shrink-0">
                 <button
                   type="button"
-                  onclick="Aba5Propostas.abrirPainelDrinques()"
-                  class="btn-primary py-1.5 px-3 text-xs flex items-center gap-1.5 shadow-sm font-semibold"
+                  onclick="Aba5Propostas.toggleBloco('bloco-2')"
+                  class="p-1.5 text-slate-400 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition"
+                  title="${rec2 ? 'Expandir seção' : 'Recolher seção'}"
                 >
-                  <i data-lucide="check-square" class="w-4 h-4"></i>
-                  <span>Painel de Drinques (Seleção em Massa)</span>
-                </button>
-                <select id="select-add-coquetel" class="input-minimal py-1.5 text-xs w-48">
-                  <option value="">+ Adicionar individual...</option>
-                  ${drinquesDisponiveis
-                    .map((d) => `<option value="${d.id}">${d.nome}</option>`)
-                    .join('')}
-                </select>
-                <button
-                  type="button"
-                  onclick="Aba5Propostas.adicionarCoquetel()"
-                  class="btn-secondary py-1.5 px-2.5 text-xs whitespace-nowrap text-blue-700 border-blue-200 hover:bg-blue-50"
-                  title="Adicionar o drinque selecionado no menu"
-                >
-                  Adicionar
+                  <i data-lucide="${rec2 ? 'chevron-down' : 'chevron-up'}" class="w-4 h-4"></i>
                 </button>
               </div>
             </div>
 
+            <!-- Conteúdo Bloco 2 (Recolhe Tudo) -->
+            <div class="${rec2 ? 'hidden' : 'space-y-4'}">
+              <!-- Barra de Ações: Painel de Drinques em Massa + Adicionar Individual -->
+              <div class="flex flex-col sm:flex-row items-center justify-between gap-3 bg-slate-50 p-3 rounded-xl border border-slate-200">
+                <button
+                  type="button"
+                  onclick="Aba5Propostas.abrirPainelDrinques()"
+                  class="btn-primary py-1.5 px-3.5 text-xs flex items-center justify-center gap-1.5 shadow-sm font-semibold w-full sm:w-auto"
+                >
+                  <i data-lucide="check-square" class="w-4 h-4"></i>
+                  <span>Painel de Drinques (Seleção em Massa)</span>
+                </button>
+
+                <div class="flex items-center gap-2 w-full sm:w-auto flex-1 sm:justify-end">
+                  <select id="select-add-coquetel" class="input-minimal py-1.5 text-xs flex-1 sm:w-56">
+                    <option value="">+ Adicionar individual...</option>
+                    ${drinquesDisponiveis
+                      .map((d) => `<option value="${d.id}">${d.nome}</option>`)
+                      .join('')}
+                  </select>
+                  <button
+                    type="button"
+                    onclick="Aba5Propostas.adicionarCoquetel()"
+                    class="btn-secondary py-1.5 px-3 text-xs whitespace-nowrap text-blue-700 border-blue-200 hover:bg-blue-50 font-bold"
+                    title="Adicionar o drinque selecionado no menu"
+                  >
+                    + Adicionar
+                  </button>
+                </div>
+              </div>
+
             ${(() => {
               if ((p.coqueteis || []).length === 0) return '';
               const gruposDosCoqueteis = Store.getGruposBebidasDosCoqueteis(p);
-              const gruposComOpcoes = gruposDosCoqueteis
-                .map((g) => {
-                  const candidatos = Store.getCandidatosBebidasPorLinha(g, p.linhaInsumos);
-                  const insumoAtual = Store.resolverInsumoPorLinha({ grupoGenerico: g }, p.linhaInsumos, p.escalacaoBebidas);
-                  const titularPadrao = candidatos.find((c) => c.escalado) || candidatos[0];
-                  const foiCustomizado = Boolean(insumoAtual && titularPadrao && insumoAtual.id !== titularPadrao.id);
-                  return { grupo: g, candidatos, insumoAtual, foiCustomizado };
-                })
-                .filter((item) => item.candidatos.length > 1);
+              if (gruposDosCoqueteis.length === 0) return '';
 
-              if (gruposComOpcoes.length === 0) return '';
+              const isMesclada = Store.isPropostaLinhasMescladas(p);
+              const linhaBase = p.linhaInsumos === 'M' ? 'B' : p.linhaInsumos;
 
-              const temCustomizado = gruposComOpcoes.some((item) => item.foiCustomizado);
+              const botoesMarcas = gruposDosCoqueteis
+                .map((grupo) => {
+                  const candidatos = Store.getCandidatosBebidas(grupo);
+                  const insumoAtual = Store.resolverInsumoPorLinha({ grupoGenerico: grupo }, p.linhaInsumos, p.escalacaoBebidas);
+                  const titularPadraoLinha = Store.resolverInsumoPorLinha({ grupoGenerico: grupo }, linhaBase, {});
+                  const foiCustomizado = Boolean(insumoAtual && titularPadraoLinha && insumoAtual.id !== titularPadraoLinha.id);
+                  const eDeOutraLinha = Boolean(insumoAtual && !insumoAtual.semLinha && insumoAtual.linha !== linhaBase);
+                  const linhaTag = insumoAtual ? (insumoAtual.semLinha ? 'Sem Linha' : `Linha ${insumoAtual.linha || 'A'}`) : '';
 
-              const botoesMarcas = gruposComOpcoes
-                .map(({ grupo, candidatos, insumoAtual }) => {
-                  const optionsHtml = candidatos
-                    .map((c) => {
+                  // Separar candidatos por Linha (A, B, C, Sem Linha)
+                  const porLinha = { A: [], B: [], C: [], Outros: [] };
+                  candidatos.forEach((c) => {
+                    if (c.semLinha) porLinha.Outros.push(c);
+                    else if (c.linha === 'A') porLinha.A.push(c);
+                    else if (c.linha === 'B') porLinha.B.push(c);
+                    else if (c.linha === 'C') porLinha.C.push(c);
+                    else porLinha.Outros.push(c);
+                  });
+
+                  const buildOptgroup = (label, arr) => {
+                    if (!arr || arr.length === 0) return '';
+                    const opts = arr.map((c) => {
                       const info = Store.getInsumoCustoInfo(c);
                       const isSel = c.id === insumoAtual?.id;
-                      return '<option value="' + c.id + '" ' + (isSel ? 'selected' : '') + '>' +
-                        c.descricao + ' (' + Store.formatCurrency(info.precoEmbalagem) + ')' +
-                        (c.escalado ? ' ⭐' : '') +
-                      '</option>';
-                    })
-                    .join('');
+                      const lin = c.semLinha ? 'Sem Linha' : `Linha ${c.linha}`;
+                      return `<option value="${c.id}" ${isSel ? 'selected' : ''}>${c.descricao} (${Store.formatCurrency(info.precoEmbalagem)}) • ${lin}${c.escalado ? ' ⭐' : ''}</option>`;
+                    }).join('');
+                    return `<optgroup label="${label}">${opts}</optgroup>`;
+                  };
 
-                  return '<div class="inline-flex items-center gap-1.5 bg-white px-2.5 py-1 rounded-lg border border-blue-200 shadow-2xs">' +
-                    '<span class="text-slate-500 font-semibold text-[11px]">' + grupo + ':</span>' +
-                    '<select onchange="Aba5Propostas.trocarBebidaEscalada(\'' + grupo + '\', this.value)" class="text-xs font-bold text-blue-900 bg-transparent border-0 focus:ring-0 cursor-pointer p-0 pr-4" title="Alternar entre as marcas de ' + grupo + ' disponíveis na Linha ' + p.linhaInsumos + '">' +
-                      optionsHtml +
-                    '</select>' +
-                  '</div>';
+                  let optionsHtml = '';
+                  optionsHtml += buildOptgroup('Linha A • Premium', porLinha.A);
+                  optionsHtml += buildOptgroup('Linha B • Padrão', porLinha.B);
+                  optionsHtml += buildOptgroup('Linha C • Econômica', porLinha.C);
+                  optionsHtml += buildOptgroup('Sem Linha / Outras', porLinha.Outros);
+
+                  return `
+                    <div class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border shadow-2xs transition-all ${
+                      eDeOutraLinha
+                        ? 'bg-purple-50 border-purple-300 ring-1 ring-purple-300/40 text-purple-900'
+                        : 'bg-white border-blue-200 text-blue-900'
+                    }">
+                      <span class="text-slate-500 font-semibold text-[11px]">${grupo}:</span>
+                      <span class="text-[10px] font-bold px-1.5 py-0.2 rounded ${
+                        eDeOutraLinha ? 'bg-purple-200 text-purple-900' : 'bg-slate-100 text-slate-700'
+                      }">${linhaTag}</span>
+                      <select
+                        onchange="Aba5Propostas.trocarBebidaEscalada('${grupo}', this.value)"
+                        class="text-xs font-bold bg-transparent border-0 focus:ring-0 cursor-pointer p-0 pr-4 max-w-[210px] truncate"
+                        title="Selecione a marca e linha desejada para ${grupo}"
+                      >
+                        ${optionsHtml}
+                      </select>
+                    </div>
+                  `;
                 })
                 .join('');
 
-              const botaoRestaurarHtml = temCustomizado
-                ? '<button type="button" onclick="Aba5Propostas.restaurarEscalacaoPadrao()" class="text-[11px] text-slate-500 hover:text-slate-800 underline font-medium" title="Voltar aos rótulos titulares padrão da Linha">Restaurar padrão</button>'
+              const botaoPainelMescla = `
+                <button
+                  type="button"
+                  onclick="Aba5Propostas.abrirModalMesclarLinhas()"
+                  class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-bold transition shadow-2xs ${
+                    isMesclada
+                      ? 'bg-purple-600 hover:bg-purple-700 text-white shadow-xs'
+                      : 'bg-white hover:bg-purple-50 text-purple-700 border border-purple-200'
+                  }"
+                  title="Painel interativo para mesclar as linhas de bebidas"
+                >
+                  <i data-lucide="layers" class="w-3.5 h-3.5"></i>
+                  <span>Mesclar Linhas</span>
+                </button>
+              `;
+
+              const botaoRestaurar = isMesclada
+                ? `<button
+                    type="button"
+                    onclick="Aba5Propostas.restaurarEscalacaoPadrao()"
+                    class="text-[11px] text-slate-500 hover:text-slate-800 underline font-medium cursor-pointer"
+                    title="Restaurar todas as bebidas para a linha base"
+                  >
+                    Restaurar padrão Linha ${linhaBase}
+                  </button>`
                 : '';
 
-              return '<div class="mb-3.5 px-3.5 py-2 bg-blue-50/70 border border-blue-200/80 rounded-xl flex flex-wrap items-center justify-between gap-2.5">' +
-                '<div class="flex items-center gap-2.5 flex-wrap">' +
-                  '<span class="font-bold text-slate-800 text-xs flex items-center gap-1.5">' +
-                    '<i data-lucide="sparkles" class="w-3.5 h-3.5 text-blue-600"></i>' +
-                    '<span>Rótulos em Uso (Linha ' + p.linhaInsumos + '):</span>' +
-                  '</span>' +
-                  botoesMarcas +
-                '</div>' +
-                botaoRestaurarHtml +
-              '</div>';
+              return `
+                <div class="mb-3.5 px-3.5 py-2.5 rounded-xl border flex flex-wrap items-center justify-between gap-2.5 shadow-2xs ${
+                  isMesclada
+                    ? 'bg-gradient-to-r from-purple-50/90 via-indigo-50/60 to-blue-50/80 border-purple-200/90'
+                    : 'bg-blue-50/70 border-blue-200/80'
+                }">
+                  <div class="flex items-center gap-2.5 flex-wrap">
+                    <span class="font-bold text-xs flex items-center gap-1.5 ${isMesclada ? 'text-purple-900 font-extrabold' : 'text-slate-800'}">
+                      <i data-lucide="${isMesclada ? 'layers' : 'sparkles'}" class="w-4 h-4 ${isMesclada ? 'text-purple-600' : 'text-blue-600'}"></i>
+                      <span>Rótulos em Uso ${isMesclada ? '(Linha mesclada)' : `(Linha ${p.linhaInsumos})`}:</span>
+                    </span>
+                    ${botoesMarcas}
+                  </div>
+                  <div class="flex items-center gap-2.5 flex-wrap">
+                    ${botaoPainelMescla}
+                    ${botaoRestaurar}
+                  </div>
+                </div>
+              `;
             })()}
 
             ${
@@ -642,7 +1090,7 @@ window.Aba5Propostas = {
                             </button>
                           </div>
                           <div class="text-[11px] text-slate-500 mt-1 flex items-center justify-between gap-1 flex-wrap">
-                            <span>Custo Ref. Dose (Linha ${p.linhaInsumos}): <strong class="text-blue-700">${Store.formatCurrency(calcLinha.custoDose)}</strong></span>
+                            <span>Custo Ref. Dose: <strong class="text-blue-700">${Store.formatCurrency(calcLinha.custoDose)}</strong></span>
                             ${(() => {
                               const ingDestilado = (drinque.ingredientes || []).find((ing) => {
                                 const ins = Store.resolverInsumoPorLinha(ing, p.linhaInsumos, p.escalacaoBebidas);
@@ -652,7 +1100,8 @@ window.Aba5Propostas = {
                               if (!ingDestilado) return '';
                               const insResolvido = Store.resolverInsumoPorLinha(ingDestilado, p.linhaInsumos, p.escalacaoBebidas);
                               if (!insResolvido) return '';
-                              return `<span class="text-[10px] bg-slate-100 text-slate-600 px-1.5 py-0.2 rounded font-medium truncate max-w-[170px]" title="${insResolvido.descricao}">🥃 ${insResolvido.descricao}</span>`;
+                              const linhaTag = insResolvido.semLinha ? '' : ` • Linha ${insResolvido.linha || 'A'}`;
+                              return `<span class="text-[10px] bg-slate-100 text-slate-700 px-2 py-0.5 rounded-md font-semibold truncate max-w-[200px]" title="${insResolvido.descricao} (${insResolvido.semLinha ? 'Sem Linha' : 'Linha ' + insResolvido.linha})">🥃 ${insResolvido.descricao}<strong class="text-purple-700 font-bold">${linhaTag}</strong></span>`;
                             })()}
                           </div>
                         </div>
@@ -663,37 +1112,60 @@ window.Aba5Propostas = {
               </div>
             `
             }
+            </div>
           </div>
 
           <!-- BLOCO 3: Listagem Automática de Insumos dos Coquetéis (Editável) -->
-          <div class="bg-white border border-slate-200 rounded-2xl p-5 shadow-sm">
-            <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 pb-4 mb-4 border-b border-slate-100">
-              <div class="flex items-center gap-2">
-                <div class="w-8 h-8 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center">
+          <div class="bg-white border border-slate-200 rounded-2xl p-5 shadow-sm space-y-4">
+            <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 ${rec3 ? '' : 'pb-4 border-b border-slate-100'}">
+              <div 
+                class="flex items-center gap-2 cursor-pointer select-none group min-w-0"
+                onclick="Aba5Propostas.toggleBloco('bloco-3')"
+                title="${rec3 ? 'Clique para expandir' : 'Clique para recolher'}"
+              >
+                <div class="w-8 h-8 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center shrink-0 group-hover:bg-blue-100 transition">
                   <i data-lucide="flask-round" class="w-4 h-4"></i>
                 </div>
-                <div>
-                  <h2 class="text-base font-bold text-slate-900">3. Insumos Consolidados dos Coquetéis (Linha ${p.linhaInsumos})</h2>
-                  <p class="text-xs text-slate-500">Calculado automaticamente pelo consumo dos bartenders em ${p.duracaoHoras}h de evento. Você pode ajustar quantidades manualmente se desejar.</p>
+                <div class="min-w-0">
+                  <div class="flex items-center gap-2 flex-wrap">
+                    <h2 class="text-base font-bold text-slate-900 group-hover:text-blue-600 transition">3. Insumos Consolidados dos Coquetéis (${Store.isPropostaLinhasMescladas(p) ? 'Linha mesclada' : 'Linha ' + p.linhaInsumos})</h2>
+                    <span class="text-xs font-bold bg-blue-50 text-blue-800 border border-blue-200 px-2.5 py-0.5 rounded-full">
+                      ${Store.formatCurrency(consolidado.custoTotalLinhaBebidas || 0)}
+                    </span>
+                  </div>
+                  <p class="text-xs text-slate-500">Calculado automaticamente pelo consumo dos bartenders em ${p.duracaoHoras}h de evento.</p>
                 </div>
               </div>
 
-              ${
-                Object.keys(p.ajustesInsumosCoqueteis || {}).length > 0 ||
-                Object.keys(p.fatoresConsumoPersonalizados || {}).length > 0
-                  ? `
+              <div class="flex items-center gap-2 shrink-0">
+                ${
+                  Object.keys(p.ajustesInsumosCoqueteis || {}).length > 0 ||
+                  Object.keys(p.fatoresConsumoPersonalizados || {}).length > 0
+                    ? `
+                  <button
+                    type="button"
+                    onclick="Aba5Propostas.resetarAjustesInsumos()"
+                    class="text-xs font-semibold text-blue-600 hover:underline flex items-center gap-1"
+                  >
+                    <i data-lucide="rotate-ccw" class="w-3.5 h-3.5"></i>
+                    Restaurar Cálculo Automático
+                  </button>
+                `
+                    : ''
+                }
                 <button
                   type="button"
-                  onclick="Aba5Propostas.resetarAjustesInsumos()"
-                  class="text-xs font-semibold text-blue-600 hover:underline flex items-center gap-1"
+                  onclick="Aba5Propostas.toggleBloco('bloco-3')"
+                  class="p-1.5 text-slate-400 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition"
+                  title="${rec3 ? 'Expandir seção' : 'Recolher seção'}"
                 >
-                  <i data-lucide="rotate-ccw" class="w-3.5 h-3.5"></i>
-                  Restaurar Cálculo Automático
+                  <i data-lucide="${rec3 ? 'chevron-down' : 'chevron-up'}" class="w-4 h-4"></i>
                 </button>
-              `
-                  : ''
-              }
+              </div>
             </div>
+
+            <!-- Conteúdo Bloco 3 (Recolhe Tudo) -->
+            <div class="${rec3 ? 'hidden' : 'space-y-4'}">
 
             <div class="overflow-x-auto">
               <table class="w-full text-left border-collapse table-clean">
@@ -968,33 +1440,58 @@ window.Aba5Propostas = {
                 </tbody>
               </table>
             </div>
+            </div>
           </div>
 
           <!-- BLOCO 4: Insumos Periféricos / Outros (Gelo, Canudos, Guardanapos, Copos) -->
-          <div class="bg-white border border-slate-200 rounded-2xl p-5 shadow-sm">
-            <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 pb-4 mb-4 border-b border-slate-100">
-              <div class="flex items-center gap-2">
-                <div class="w-8 h-8 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center">
+          <div class="bg-white border border-slate-200 rounded-2xl p-5 shadow-sm space-y-4">
+            <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 ${rec4 ? '' : 'pb-4 border-b border-slate-100'}">
+              <div 
+                class="flex items-center gap-2 cursor-pointer select-none group min-w-0"
+                onclick="Aba5Propostas.toggleBloco('bloco-4')"
+                title="${rec4 ? 'Clique para expandir' : 'Clique para recolher'}"
+              >
+                <div class="w-8 h-8 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center shrink-0 group-hover:bg-blue-100 transition">
                   <i data-lucide="package-check" class="w-4 h-4"></i>
                 </div>
-                <div>
-                  <h2 class="text-base font-bold text-slate-900">4. Insumos Periféricos / Descartáveis & Gelo</h2>
+                <div class="min-w-0">
+                  <div class="flex items-center gap-2 flex-wrap">
+                    <h2 class="text-base font-bold text-slate-900 group-hover:text-blue-600 transition">4. Insumos Periféricos / Descartáveis & Gelo</h2>
+                    <span class="text-xs font-bold bg-slate-100 text-slate-700 px-2.5 py-0.5 rounded-full">
+                      ${p.perifericos?.length || 0} item(ns) • ${Store.formatCurrency(consolidado.custoTotalPerifericosGelo || 0)}
+                    </span>
+                  </div>
                   <p class="text-xs text-slate-500">Adicione canudos, guardanapos, gelo cubo, copos descartáveis ou itens extras.</p>
                 </div>
               </div>
 
-              <div class="flex flex-wrap items-center gap-2">
+              <div class="flex items-center gap-2 shrink-0">
+                ${
+                  !rec4
+                    ? `<button
+                        type="button"
+                        onclick="Aba5Propostas.sugerirPerifericosAutomatico()"
+                        class="btn-secondary py-1.5 px-2.5 text-xs text-blue-700 border-blue-200 bg-blue-50/50"
+                        title="Calcula gelo (30kg por bartender), canudos e guardanapos automaticamente"
+                      >
+                        <i data-lucide="wand-2" class="w-3.5 h-3.5"></i>
+                        <span>Dimensionar Gelo & Descartáveis</span>
+                      </button>`
+                    : ''
+                }
                 <button
                   type="button"
-                  onclick="Aba5Propostas.sugerirPerifericosAutomatico()"
-                  class="btn-secondary py-1.5 px-2.5 text-xs text-blue-700 border-blue-200 bg-blue-50/50"
-                  title="Calcula gelo (30kg por bartender), canudos e guardanapos automaticamente"
+                  onclick="Aba5Propostas.toggleBloco('bloco-4')"
+                  class="p-1.5 text-slate-400 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition"
+                  title="${rec4 ? 'Expandir seção' : 'Recolher seção'}"
                 >
-                  <i data-lucide="wand-2" class="w-3.5 h-3.5"></i>
-                  <span>Dimensionar Gelo & Descartáveis</span>
+                  <i data-lucide="${rec4 ? 'chevron-down' : 'chevron-up'}" class="w-4 h-4"></i>
                 </button>
               </div>
             </div>
+
+            <!-- Conteúdo Bloco 4 (Recolhe Tudo: Periféricos + Detalhamento de Produção Própria) -->
+            <div class="${rec4 ? 'hidden' : 'space-y-6'}">
 
             <!-- Barra para adicionar periférico -->
             <div class="flex flex-col sm:flex-row items-center gap-2 mb-4 bg-slate-50 p-2.5 rounded-xl border border-slate-200">
@@ -1093,28 +1590,30 @@ window.Aba5Propostas = {
                 </tbody>
               </table>
             </div>
-          </div>
 
-          <!-- BLOCO 4.5 (EXCLUSIVO VISÃO INTERNA): Detalhamento de Produção Própria (Mise en Place / Explosão de Sub-receitas) -->
-          <div class="bg-white border-2 border-blue-200 rounded-2xl p-5 shadow-sm">
-            <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 pb-4 mb-4 border-b border-blue-100">
-              <div class="flex items-center gap-2.5">
-                <div class="w-9 h-9 rounded-xl bg-blue-600 text-white flex items-center justify-center shrink-0">
-                  <i data-lucide="flask-conical" class="w-5 h-5"></i>
-                </div>
-                <div>
-                  <div class="flex items-center gap-2">
-                    <h2 class="text-base font-bold text-slate-900">Detalhamento de Produção Própria (Mise en Place)</h2>
-                    <span class="text-[10px] font-bold uppercase px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 border border-slate-200">
-                      Visão Interna • Oculto no PDF do Cliente
-                    </span>
+            <!-- DETALHAMENTO DE PRODUÇÃO PRÓPRIA (MISE EN PLACE / EXPLOSÃO DE SUB-RECEITAS) -->
+            <div class="border-t border-slate-200 pt-5 mt-6 space-y-4 bg-slate-50/50 p-4 rounded-xl border border-slate-200">
+              <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 pb-3 border-b border-slate-200">
+                <div class="flex items-center gap-2.5">
+                  <div class="w-8 h-8 rounded-lg bg-blue-100 text-blue-700 flex items-center justify-center">
+                    <i data-lucide="flask-conical" class="w-4 h-4"></i>
                   </div>
-                  <p class="text-xs text-slate-500">
-                    Explosão automática das sub-receitas em <strong>Insumos Base (Matérias-Primas Brutas)</strong> para produzir o volume exigido pelo evento.
-                  </p>
+                  <div>
+                    <div class="flex items-center gap-2">
+                      <h3 class="text-sm font-bold text-slate-900">Detalhamento de Produção Própria (Mise en Place)</h3>
+                      <span class="text-[10px] font-bold uppercase px-2 py-0.5 rounded-full bg-white text-slate-600 border border-slate-200">
+                        Visão Interna
+                      </span>
+                      <span class="text-xs font-bold bg-blue-50 text-blue-700 px-2 py-0.5 rounded-full">
+                        ${consolidado.detalhamentoProducaoPropria.length} sub-receita(s)
+                      </span>
+                    </div>
+                    <p class="text-xs text-slate-500">
+                      Explosão automática das sub-receitas em <strong>Insumos Base (Matérias-Primas Brutas)</strong>.
+                    </p>
+                  </div>
                 </div>
               </div>
-            </div>
 
             ${
               consolidado.detalhamentoProducaoPropria.length === 0
@@ -1254,30 +1753,58 @@ window.Aba5Propostas = {
             `
             }
           </div>
+          </div>
+          </div>
 
           <!-- BLOCO 5: Serviços, Equipe e Logística (Aba 2) -->
-          <div class="bg-white border border-slate-200 rounded-2xl p-5 shadow-sm">
-            <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 pb-4 mb-4 border-b border-slate-100">
-              <div class="flex items-center gap-2">
-                <div class="w-8 h-8 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center">
+          <div class="bg-white border border-slate-200 rounded-2xl p-5 shadow-sm space-y-4">
+            <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 ${rec5 ? '' : 'pb-4 mb-4 border-b border-slate-100'}">
+              <div 
+                class="flex items-center gap-2 cursor-pointer select-none group min-w-0"
+                onclick="Aba5Propostas.toggleBloco('bloco-5')"
+                title="${rec5 ? 'Clique para expandir' : 'Clique para recolher'}"
+              >
+                <div class="w-8 h-8 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center shrink-0 group-hover:bg-blue-100 transition">
                   <i data-lucide="users" class="w-4 h-4"></i>
                 </div>
-                <div>
-                  <h2 class="text-base font-bold text-slate-900">5. Equipe, Estrutura e Logística (Aba 2)</h2>
+                <div class="min-w-0">
+                  <div class="flex items-center gap-2 flex-wrap">
+                    <h2 class="text-base font-bold text-slate-900 group-hover:text-blue-600 transition">5. Equipe, Estrutura e Logística (Aba 2)</h2>
+                    <span class="text-xs font-bold bg-blue-50 text-blue-700 px-2 py-0.5 rounded-full">
+                      ${p.servicos?.length || 0} serviço(s) • ${Store.formatCurrency(consolidado.custoTotalServicos || 0)}
+                    </span>
+                  </div>
                   <p class="text-xs text-slate-500">Dimensione bartenders, barbacks, copeiros, frete e balcões.</p>
                 </div>
               </div>
 
-              <button
-                type="button"
-                onclick="Aba5Propostas.dimensionarEquipeAutomatico()"
-                class="btn-secondary py-1.5 px-2.5 text-xs text-blue-700 border-blue-200 bg-blue-50/50"
-                title="Aplica as regras de convidados por profissional cadastradas na Aba 2"
-              >
-                <i data-lucide="sparkles" class="w-3.5 h-3.5"></i>
-                <span>Dimensionar Equipe p/ ${p.numConvidados} Convidados</span>
-              </button>
+              <div class="flex items-center gap-2 shrink-0">
+                ${
+                  !rec5
+                    ? `<button
+                        type="button"
+                        onclick="Aba5Propostas.dimensionarEquipeAutomatico()"
+                        class="btn-secondary py-1.5 px-2.5 text-xs text-blue-700 border-blue-200 bg-blue-50/50"
+                        title="Aplica as regras de convidados por profissional cadastradas na Aba 2"
+                      >
+                        <i data-lucide="sparkles" class="w-3.5 h-3.5"></i>
+                        <span>Dimensionar p/ ${p.numConvidados} Conv.</span>
+                      </button>`
+                    : ''
+                }
+                <button
+                  type="button"
+                  onclick="Aba5Propostas.toggleBloco('bloco-5')"
+                  class="p-1.5 text-slate-400 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition"
+                  title="${rec5 ? 'Expandir seção' : 'Recolher seção'}"
+                >
+                  <i data-lucide="${rec5 ? 'chevron-down' : 'chevron-up'}" class="w-4 h-4"></i>
+                </button>
+              </div>
             </div>
+
+            <!-- Conteúdo Bloco 5 (Recolhe Tudo: Serviços + Observações Comerciais) -->
+            <div class="${rec5 ? 'hidden' : 'space-y-4'}">
 
             <!-- Barra para adicionar serviço -->
             <div class="flex flex-col sm:flex-row items-center gap-2 mb-4 bg-slate-50 p-2.5 rounded-xl border border-slate-200">
@@ -1396,13 +1923,9 @@ window.Aba5Propostas = {
               </table>
             </div>
 
-            <div class="mt-4 pt-3 border-t border-slate-100">
-              <label class="block text-xs font-semibold text-slate-700 mb-1">Observações Comerciais (Exibidas no rodapé do PDF do Cliente)</label>
-              <textarea
-                rows="2"
-                oninput="Aba5Propostas.atualizarCampoSemRender('observacoesProposta', this.value)"
-                class="input-minimal text-xs"
-              >${p.observacoesProposta || ''}</textarea>
+            <div id="bloco-observacoes-comerciais-wrapper">
+              ${this.renderBlocoObservacoesComerciais(p)}
+            </div>
             </div>
           </div>
 
@@ -1454,7 +1977,7 @@ window.Aba5Propostas = {
               <!-- Custos Detalhados -->
               <div class="space-y-2.5 text-sm">
                 <div class="flex items-center justify-between text-slate-600">
-                  <span>Insumos dos Coquetéis (Linha ${p.linhaInsumos})</span>
+                  <span>Insumos dos Coquetéis (${Store.isPropostaLinhasMescladas(p) ? 'Linha mesclada' : 'Linha ' + p.linhaInsumos})</span>
                   <span class="font-semibold text-slate-900">${Store.formatCurrency(consolidado.custoInsumosCoqueteis)}</span>
                 </div>
 
@@ -1552,32 +2075,6 @@ window.Aba5Propostas = {
 
                 <button
                   type="button"
-                  onclick="Aba5Propostas.criarNovaVersaoDestaProposta(true)"
-                  class="w-full btn-secondary justify-center py-2 text-xs font-bold text-indigo-700 bg-indigo-50/70 hover:bg-indigo-100 border-indigo-200"
-                  title="Guarda a negociação atual no histórico (v1, v2...) dentro desta mesma proposta para testar outras linhas/valores sem perder a anterior e sem duplicar no Funil"
-                >
-                  <i data-lucide="git-branch-plus" class="w-4 h-4 text-indigo-600"></i>
-                  <span>+ Criar Nova Versão desta Proposta (v1, v2...)</span>
-                </button>
-
-                ${
-                  Array.isArray(p.versoesNegociacao) && p.versoesNegociacao.length > 1
-                    ? `
-                  <button
-                    type="button"
-                    onclick="Aba5Propostas.abrirModalComparativoVersoes()"
-                    class="w-full btn-secondary justify-center py-2 text-xs font-bold text-blue-700 bg-blue-50/80 hover:bg-blue-100 border-blue-200"
-                    title="Comparar todas as versões anteriores desta proposta lado a lado e alternar entre elas com 1 clique"
-                  >
-                    <i data-lucide="history" class="w-4 h-4 text-blue-600"></i>
-                    <span>Histórico de Versões desta Proposta (${p.versoesNegociacao.length})</span>
-                  </button>
-                `
-                    : ''
-                }
-
-                <button
-                  type="button"
                   onclick="Aba5Propostas.duplicarPropostaAtual()"
                   class="w-full btn-secondary justify-center py-2 text-xs font-semibold text-slate-600 hover:text-blue-700"
                   title="Cria outra proposta separada (use quando o cliente pedir orçamento para um segundo evento diferente)"
@@ -1586,22 +2083,6 @@ window.Aba5Propostas = {
                   <span>Duplicar p/ Outro Evento Separado</span>
                 </button>
 
-                ${
-                  clienteObj && (Store.state.propostas || []).filter((pr) => pr.clienteId === clienteObj.id).length > 1
-                    ? `
-                  <button
-                    type="button"
-                    onclick="Aba5Propostas.abrirComparativoPropostasCliente('${clienteObj.id}')"
-                    class="w-full btn-secondary justify-center py-2 text-xs font-bold text-blue-700 bg-blue-50/70 hover:bg-blue-100 border-blue-200"
-                    title="Comparar todas as propostas deste cliente lado a lado"
-                  >
-                    <i data-lucide="columns-2" class="w-4 h-4 text-blue-600"></i>
-                    <span>Ver Propostas deste Cliente Lado a Lado</span>
-                  </button>
-                `
-                    : ''
-                }
-
                 <button
                   type="button"
                   onclick="Aba5Propostas.irParaChecklistDestaProposta()"
@@ -1609,15 +2090,6 @@ window.Aba5Propostas = {
                 >
                   <i data-lucide="clipboard-check" class="w-4 h-4 text-emerald-600"></i>
                   <span>Abrir no Checklist & Lista de Compras (Aba 6)</span>
-                </button>
-
-                <button
-                  type="button"
-                  onclick="Aba5Propostas.exportarPdfCliente()"
-                  class="w-full btn-secondary justify-center py-2 text-xs text-slate-600 hover:text-blue-700"
-                >
-                  <i data-lucide="file-text" class="w-4 h-4 text-blue-600"></i>
-                  <span>Gerar Espelho da Proposta em PDF</span>
                 </button>
               </div>
             </div>
@@ -1781,28 +2253,22 @@ window.Aba5Propostas = {
       this.recalcularGeloPorBartendersEDuracao();
     } else if (campo === 'clienteId') {
       this.propostaAtual.clienteId = valor;
-      const cli = (Store.state.clientes || []).find((c) => c.id === valor);
-      if (cli && cli.nome) {
-        if (
-          !this.propostaAtual.nomeEvento ||
-          !this.propostaAtual.nomeEvento.trim() ||
-          this.propostaAtual.nomeEvento.startsWith('Evento ')
-        ) {
-          this.propostaAtual.nomeEvento = `Evento ${cli.nome.trim()}`;
-        }
-      }
     } else if (campo === 'status') {
       this.propostaAtual.status = valor;
       if (this.propostaAtual.id) {
         const propSalva = (Store.state.propostas || []).find((p) => p.id === this.propostaAtual.id);
         if (propSalva) {
           propSalva.status = valor;
+          Store.registrarModificacaoProposta(this.propostaAtual.id);
           Store.save();
           App.mostrarToast(`Status alterado para "${valor}" (atualizado no Funil e CRM)!`);
         }
       }
     } else {
       this.propostaAtual[campo] = valor;
+    }
+    if (this.propostaAtual.id) {
+      Store.registrarModificacaoProposta(this.propostaAtual.id, true);
     }
     this.render();
   },
@@ -1814,6 +2280,7 @@ window.Aba5Propostas = {
     if (this.propostaAtual && this.propostaAtual.id === propostaId) {
       this.propostaAtual.status = novoStatus;
     }
+    Store.registrarModificacaoProposta(propostaId);
     Store.save();
     if (clienteIdModal) {
       this.abrirComparativoPropostasCliente(clienteIdModal);
@@ -1831,6 +2298,177 @@ window.Aba5Propostas = {
   atualizarCampoSemRender(campo, valor) {
     if (!this.propostaAtual) return;
     this.propostaAtual[campo] = valor;
+    if (this.propostaAtual.id) {
+      Store.registrarModificacaoProposta(this.propostaAtual.id, true);
+    }
+  },
+
+  aoDigitarSegmentoHora(tipo, seg, inputEl) {
+    if (!this.propostaAtual || !inputEl) return;
+    let val = (inputEl.value || '').replace(/\D/g, '').slice(0, 2);
+    inputEl.value = val;
+
+    if (val.length === 2) {
+      if (seg === 'hh') {
+        if (Number(val) > 23) {
+          val = '23';
+          inputEl.value = val;
+        }
+        this.sincronizarHorarioDosSegmentos(false);
+        const mmEl = document.getElementById(`hora-${tipo}-mm`);
+        if (mmEl) {
+          mmEl.focus();
+          mmEl.select();
+        }
+      } else if (seg === 'mm') {
+        if (Number(val) > 59) {
+          val = '59';
+          inputEl.value = val;
+        }
+        if (tipo === 'inicio') {
+          this.sincronizarHorarioDosSegmentos(false);
+          const termHhEl = document.getElementById('hora-termino-hh');
+          if (termHhEl) {
+            termHhEl.focus();
+            termHhEl.select();
+          }
+        } else if (tipo === 'termino') {
+          this.sincronizarHorarioDosSegmentos(true);
+        }
+      }
+    } else {
+      this.sincronizarHorarioDosSegmentos(false);
+    }
+  },
+
+  aoTeclarSegmentoHora(tipo, seg, inputEl, event) {
+    if (!inputEl || !event) return;
+    if (seg === 'hh' && (event.key === ':' || event.key === 'ArrowRight')) {
+      if (inputEl.value.length >= 1) {
+        event.preventDefault();
+        let val = inputEl.value.replace(/\D/g, '').padStart(2, '0');
+        if (Number(val) > 23) val = '23';
+        inputEl.value = val;
+        this.sincronizarHorarioDosSegmentos(false);
+        const mmEl = document.getElementById(`hora-${tipo}-mm`);
+        if (mmEl) {
+          mmEl.focus();
+          mmEl.select();
+        }
+      }
+    } else if (seg === 'mm' && (event.key === 'Backspace' || event.key === 'ArrowLeft')) {
+      if (!inputEl.value || (inputEl.selectionStart === 0 && inputEl.selectionEnd === 0)) {
+        event.preventDefault();
+        const hhEl = document.getElementById(`hora-${tipo}-hh`);
+        if (hhEl) {
+          hhEl.focus();
+          hhEl.select();
+        }
+      }
+    }
+  },
+
+  aoSairSegmentoHora(tipo, seg, inputEl) {
+    if (!this.propostaAtual || !inputEl) return;
+    let val = (inputEl.value || '').replace(/\D/g, '');
+    if (val.length === 1) {
+      val = val.padStart(2, '0');
+      if (seg === 'hh' && Number(val) > 23) val = '23';
+      if (seg === 'mm' && Number(val) > 59) val = '59';
+      inputEl.value = val;
+    }
+    this.sincronizarHorarioDosSegmentos(false);
+    setTimeout(() => {
+      const ativoId = document.activeElement?.id || '';
+      const idsHora = ['hora-inicio-hh', 'hora-inicio-mm', 'hora-termino-hh', 'hora-termino-mm'];
+      if (!idsHora.includes(ativoId) && this._duracaoAlteradaPorHorario) {
+        this._duracaoAlteradaPorHorario = false;
+        this.render();
+      }
+    }, 30);
+  },
+
+  sincronizarHorarioDosSegmentos(permitirRender = false) {
+    if (!this.propostaAtual) return;
+    const hhIni = (document.getElementById('hora-inicio-hh')?.value || '').replace(/\D/g, '');
+    const mmIni = (document.getElementById('hora-inicio-mm')?.value || '').replace(/\D/g, '');
+    const hhFim = (document.getElementById('hora-termino-hh')?.value || '').replace(/\D/g, '');
+    const mmFim = (document.getElementById('hora-termino-mm')?.value || '').replace(/\D/g, '');
+
+    if (hhIni.length > 0) {
+      this.propostaAtual.horaInicio = `${hhIni.padStart(2, '0')}:${(mmIni || '00').padStart(2, '0')}`;
+    } else if (!mmIni) {
+      this.propostaAtual.horaInicio = '';
+    }
+
+    if (hhFim.length > 0) {
+      this.propostaAtual.horaTermino = `${hhFim.padStart(2, '0')}:${(mmFim || '00').padStart(2, '0')}`;
+    } else if (!mmFim) {
+      this.propostaAtual.horaTermino = '';
+    }
+
+    const iniCompleto = hhIni.length === 2 && mmIni.length === 2;
+    const fimCompleto = hhFim.length === 2 && mmFim.length === 2;
+
+    if (iniCompleto && fimCompleto) {
+      const h1 = Number(hhIni);
+      const m1 = Number(mmIni);
+      const h2 = Number(hhFim);
+      const m2 = Number(mmFim);
+      const minIni = h1 * 60 + m1;
+      let minFim = h2 * 60 + m2;
+      if (minFim <= minIni) {
+        minFim += 24 * 60; // Evento atravessa a meia-noite
+      }
+      const horasCalc = Math.round(((minFim - minIni) / 60) * 2) / 2;
+      if (horasCalc >= 0.5 && horasCalc <= 24) {
+        if (this.propostaAtual.duracaoHoras !== horasCalc) {
+          this.propostaAtual.duracaoHoras = horasCalc;
+          this._duracaoAlteradaPorHorario = true;
+          const inpDur = document.getElementById('input-duracao-horas-evento');
+          if (inpDur) inpDur.value = horasCalc;
+        }
+        if (permitirRender) {
+          this._duracaoAlteradaPorHorario = false;
+          this.atualizarCampo('duracaoHoras', horasCalc);
+          return;
+        }
+      }
+    }
+
+    if (this.propostaAtual.id) {
+      Store.registrarModificacaoProposta(this.propostaAtual.id, true);
+    }
+  },
+
+  aoDigitarNomeEvento(valor) {
+    if (!this.propostaAtual) return;
+    this.propostaAtual.nomeEvento = valor;
+
+    // Atualiza o badge do topo
+    const badgeContainer = document.getElementById('badge-nome-evento-topo');
+    const badgeTexto = document.getElementById('badge-nome-evento-texto');
+    if (badgeTexto) {
+      badgeTexto.textContent = valor || '';
+    }
+    if (badgeContainer) {
+      if (valor && valor.trim()) {
+        badgeContainer.classList.remove('hidden');
+      } else {
+        badgeContainer.classList.add('hidden');
+      }
+    }
+
+    // Atualiza o texto da opção selecionada no seletor de propostas do topo
+    const seletorProp = document.getElementById('seletor-proposta-topo');
+    if (seletorProp && seletorProp.selectedOptions && seletorProp.selectedOptions[0]) {
+      const opt = seletorProp.selectedOptions[0];
+      if (opt.value === this.propostaAtual.id || (!this.propostaAtual.id && opt.value === '__NOVA__')) {
+        const cod = this.propostaAtual.codigo || 'NOVA';
+        const st = this.propostaAtual.status || 'Em Aberto';
+        opt.textContent = `${cod} • ${valor.trim() || 'Evento sem nome'} (${st})`;
+      }
+    }
   },
 
   alterarConvidados(novosConvidados) {
@@ -1842,37 +2480,37 @@ window.Aba5Propostas = {
     } else {
       this.propostaAtual.numConvidados = Math.round(conv);
     }
+    if (this.propostaAtual.id) {
+      Store.registrarModificacaoProposta(this.propostaAtual.id, true);
+    }
     this.render();
   },
 
   selecionarLinha(linha) {
     if (!this.propostaAtual) return;
-    if (!['A', 'B', 'C'].includes(linha)) return;
+    if (!['A', 'B', 'C', 'M'].includes(linha)) return;
     const linhaAnterior = this.propostaAtual.linhaInsumos;
     this.propostaAtual.linhaInsumos = linha;
+    if (this.propostaAtual.id) {
+      Store.registrarModificacaoProposta(this.propostaAtual.id, true);
+    }
+
+    if (linha === 'M') {
+      this.render();
+      this.abrirModalMesclarLinhas();
+      return;
+    }
 
     if (linhaAnterior !== linha) {
       if (!this.propostaAtual.escalacaoBebidas || typeof this.propostaAtual.escalacaoBebidas !== 'object') {
         this.propostaAtual.escalacaoBebidas = {};
       }
-      const insumos = Store.state.insumos || [];
-      // Remove rótulos da escalação que pertenciam à linha anterior
-      Object.keys(this.propostaAtual.escalacaoBebidas).forEach((grupo) => {
-        const idAtual = this.propostaAtual.escalacaoBebidas[grupo];
-        const ins = insumos.find((i) => i.id === idAtual);
-        if (ins && !ins.semLinha && ins.linha !== linha) {
-          delete this.propostaAtual.escalacaoBebidas[grupo];
-        }
-      });
-
-      // Atualiza os grupos utilizados para os novos titulares da linha escolhida
+      // Se selecionou A, B ou C de forma global, alinha os titulares da linha escolhida
       const gruposUsados = Store.getGruposBebidasDosCoqueteis(this.propostaAtual);
       gruposUsados.forEach((grupo) => {
-        if (!this.propostaAtual.escalacaoBebidas[grupo]) {
-          const titular = Store.resolverInsumoPorLinha({ grupoGenerico: grupo }, linha, {});
-          if (titular && titular.id) {
-            this.propostaAtual.escalacaoBebidas[grupo] = titular.id;
-          }
+        const titular = Store.resolverInsumoPorLinha({ grupoGenerico: grupo }, linha, {});
+        if (titular && titular.id) {
+          this.propostaAtual.escalacaoBebidas[grupo] = titular.id;
         }
       });
     }
@@ -1887,16 +2525,173 @@ window.Aba5Propostas = {
       this.propostaAtual.escalacaoBebidas = {};
     }
     this.propostaAtual.escalacaoBebidas[grupo] = insumoId;
+    if (this.propostaAtual.id) {
+      Store.registrarModificacaoProposta(this.propostaAtual.id, true);
+    }
     this.render();
     const ins = (Store.state.insumos || []).find((i) => i.id === insumoId);
-    App.mostrarToast(`Rótulo de ${grupo} alterado para "${ins?.descricao || 'Novo rótulo'}" na proposta!`);
+    const linhaTexto = ins ? (ins.semLinha ? 'Sem Linha' : `Linha ${ins.linha}`) : '';
+    App.mostrarToast(`Rótulo de ${grupo} alterado para "${ins?.descricao || 'Novo rótulo'}" (${linhaTexto})!`);
   },
 
   restaurarEscalacaoPadrao() {
     if (!this.propostaAtual) return;
+    const linhaBase = this.propostaAtual.linhaInsumos === 'M' ? 'B' : this.propostaAtual.linhaInsumos;
     this.propostaAtual.escalacaoBebidas = {};
+    const gruposUsados = Store.getGruposBebidasDosCoqueteis(this.propostaAtual);
+    gruposUsados.forEach((grupo) => {
+      const titular = Store.resolverInsumoPorLinha({ grupoGenerico: grupo }, linhaBase, {});
+      if (titular && titular.id) {
+        this.propostaAtual.escalacaoBebidas[grupo] = titular.id;
+      }
+    });
     this.render();
-    App.mostrarToast('Escalação de bebidas restaurada para os padrões titulares da Linha!');
+    App.mostrarToast(`Escalação restaurada para os padrões titulares da Linha ${linhaBase}!`);
+  },
+
+  /**
+   * Painel Modal interativo para mesclar as linhas de bebidas sob medida
+   */
+  abrirModalMesclarLinhas() {
+    if (!this.propostaAtual) return;
+    const p = this.propostaAtual;
+    const gruposDosCoqueteis = Store.getGruposBebidasDosCoqueteis(p);
+    const todosGrupos = gruposDosCoqueteis.length > 0
+      ? gruposDosCoqueteis
+      : (Store.state.gruposGenericos || ['Gin', 'Vodka', 'Rum', 'Cachaça', 'Whisky', 'Tequila', 'Aperitivo Bitter']);
+
+    const linhasCategoriasHtml = todosGrupos.map((grupo) => {
+      const insumoAtual = Store.resolverInsumoPorLinha({ grupoGenerico: grupo }, p.linhaInsumos, p.escalacaoBebidas);
+      const linhaAtual = insumoAtual ? (insumoAtual.semLinha ? 'Outros' : (insumoAtual.linha || 'B')) : 'B';
+      const candidatos = Store.getCandidatosBebidas(grupo);
+
+      const botoesLinhas = ['A', 'B', 'C'].map((lin) => {
+        const titularDessaLinha = Store.resolverInsumoPorLinha({ grupoGenerico: grupo }, lin, {});
+        const isAtiva = linhaAtual === lin;
+        const info = titularDessaLinha ? Store.getInsumoCustoInfo(titularDessaLinha) : null;
+        let corAtiva = 'bg-indigo-50 border-indigo-600 text-indigo-900 font-bold ring-2 ring-indigo-600/20';
+        if (lin === 'A') corAtiva = 'bg-blue-50 border-blue-600 text-blue-900 font-bold ring-2 ring-blue-600/20';
+        else if (lin === 'C') corAtiva = 'bg-slate-100 border-slate-700 text-slate-900 font-bold ring-2 ring-slate-600/20';
+
+        return `
+          <button
+            type="button"
+            onclick="Aba5Propostas.aplicarLinhaGrupoNoModal('${grupo}', '${lin}')"
+            class="flex-1 p-2.5 rounded-xl border text-center transition-all cursor-pointer ${
+              isAtiva ? corAtiva : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'
+            }"
+          >
+            <div class="flex items-center justify-center gap-1">
+              <span class="text-xs font-extrabold">Linha ${lin}</span>
+              ${isAtiva ? '<span class="text-[10px] text-blue-600 font-bold">✓</span>' : ''}
+            </div>
+            <span class="block text-[11px] text-slate-700 font-medium truncate mt-0.5">${titularDessaLinha ? titularDessaLinha.descricao : 'Padrão'}</span>
+            ${info ? `<span class="block text-[10px] text-emerald-700 font-bold mt-0.5">${Store.formatCurrency(info.precoEmbalagem)}</span>` : ''}
+          </button>
+        `;
+      }).join('');
+
+      const optionsMarcas = candidatos.map((c) => {
+        const info = Store.getInsumoCustoInfo(c);
+        const isSel = c.id === insumoAtual?.id;
+        const lin = c.semLinha ? 'Sem Linha' : `Linha ${c.linha}`;
+        return `<option value="${c.id}" ${isSel ? 'selected' : ''}>${c.descricao} (${Store.formatCurrency(info.precoEmbalagem)}) • ${lin}${c.escalado ? ' ⭐' : ''}</option>`;
+      }).join('');
+
+      return `
+        <div class="p-3.5 bg-slate-50 border border-slate-200 rounded-xl space-y-2.5">
+          <div class="flex items-center justify-between flex-wrap gap-2">
+            <span class="text-xs font-bold text-slate-800 uppercase tracking-wide flex items-center gap-1.5">
+              <i data-lucide="wine" class="w-3.5 h-3.5 text-purple-600"></i>
+              <span>${grupo}</span>
+            </span>
+            <div class="flex items-center gap-1.5">
+              <span class="text-[11px] text-slate-500 font-medium">Rótulo:</span>
+              <select
+                onchange="Aba5Propostas.trocarBebidaEscaladaNoModal('${grupo}', this.value)"
+                class="text-xs font-bold text-slate-800 bg-white border border-slate-200 rounded-lg px-2.5 py-1 focus:border-purple-500 focus:outline-none cursor-pointer"
+              >
+                ${optionsMarcas}
+              </select>
+            </div>
+          </div>
+          <div class="grid grid-cols-3 gap-2">
+            ${botoesLinhas}
+          </div>
+        </div>
+      `;
+    }).join('');
+
+    const modalHtml = `
+      <div class="fixed inset-0 z-50 flex items-center justify-center p-4 modal-backdrop overflow-y-auto" onclick="if(event.target === this) App.fecharModal()">
+        <div class="modal-content max-w-2xl w-full bg-white rounded-2xl shadow-2xl border border-slate-200 overflow-hidden animate-in fade-in zoom-in-95 my-8">
+          <div class="px-6 py-4 bg-gradient-to-r from-purple-50 via-indigo-50 to-blue-50 border-b border-purple-200 flex items-center justify-between">
+            <div class="flex items-center gap-2.5">
+              <div class="w-9 h-9 rounded-xl bg-purple-600 text-white flex items-center justify-center shadow-xs">
+                <i data-lucide="layers" class="w-5 h-5"></i>
+              </div>
+              <div>
+                <h3 class="text-base font-bold text-purple-950">Mescla de Linhas de Bebidas</h3>
+                <p class="text-xs text-purple-800">Defina a Linha para cada categoria de bebida individualmente.</p>
+              </div>
+            </div>
+            <button onclick="App.fecharModal()" class="text-slate-400 hover:text-slate-600 p-1">
+              <i data-lucide="x" class="w-5 h-5"></i>
+            </button>
+          </div>
+
+          <div class="p-6 space-y-3 max-h-[70vh] overflow-y-auto">
+            <p class="text-xs text-slate-600 leading-relaxed bg-purple-50/70 p-3 rounded-xl border border-purple-200">
+              💡 <strong>Adaptação Sob Medida:</strong> Selecione qual linha cada tipo de destilado/bebida deve usar nesta proposta (ex: <em>Vodka Linha B</em> com <em>Gin Linha A</em>). O cálculo de dose de cada drinque, o checklist e a lista de compras se adaptarão na hora!
+            </p>
+            <div class="space-y-3 pt-1">
+              ${linhasCategoriasHtml}
+            </div>
+          </div>
+
+          <div class="px-6 py-4 bg-slate-50 border-t border-slate-200 flex items-center justify-between gap-3">
+            <button
+              type="button"
+              onclick="Aba5Propostas.restaurarEscalacaoPadrao(); Aba5Propostas.abrirModalMesclarLinhas();"
+              class="btn-secondary text-xs"
+            >
+              Restaurar Padrão da Linha B
+            </button>
+            <button
+              type="button"
+              onclick="App.fecharModal(); Aba5Propostas.render(); App.mostrarToast('Linhas mescladas aplicadas com sucesso!');"
+              class="btn-primary text-xs"
+            >
+              <i data-lucide="check" class="w-4 h-4"></i>
+              <span>Concluir Mescla</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    `;
+
+    App.abrirModal(modalHtml);
+  },
+
+  aplicarLinhaGrupoNoModal(grupo, linha) {
+    if (!this.propostaAtual) return;
+    if (!this.propostaAtual.escalacaoBebidas || typeof this.propostaAtual.escalacaoBebidas !== 'object') {
+      this.propostaAtual.escalacaoBebidas = {};
+    }
+    const titular = Store.resolverInsumoPorLinha({ grupoGenerico: grupo }, linha, {});
+    if (titular && titular.id) {
+      this.propostaAtual.escalacaoBebidas[grupo] = titular.id;
+    }
+    this.abrirModalMesclarLinhas();
+  },
+
+  trocarBebidaEscaladaNoModal(grupo, insumoId) {
+    if (!this.propostaAtual) return;
+    if (!this.propostaAtual.escalacaoBebidas || typeof this.propostaAtual.escalacaoBebidas !== 'object') {
+      this.propostaAtual.escalacaoBebidas = {};
+    }
+    this.propostaAtual.escalacaoBebidas[grupo] = insumoId;
+    this.abrirModalMesclarLinhas();
   },
 
   cadastrarClienteRapido() {
@@ -2691,6 +3486,9 @@ window.Aba5Propostas = {
     App.fecharModal();
     if (destinoId === '__NOVA__') {
       this.executarCriacaoNovaProposta();
+    } else if (destinoId && destinoId.startsWith('CLIENTE:')) {
+      const cliId = destinoId.split(':')[1];
+      this.executarTrocaParaCliente(cliId);
     } else {
       this.executarCarregarProposta(destinoId);
     }
@@ -2700,12 +3498,16 @@ window.Aba5Propostas = {
     App.fecharModal();
     if (destinoId === '__NOVA__') {
       this.executarCriacaoNovaProposta();
+    } else if (destinoId && destinoId.startsWith('CLIENTE:')) {
+      const cliId = destinoId.split(':')[1];
+      this.executarTrocaParaCliente(cliId);
     } else {
       this.executarCarregarProposta(destinoId);
     }
   },
 
   executarCriacaoNovaProposta() {
+    this.editandoObservacoes = false;
     this.propostaAtual = this.initPropostaVazia();
     this.modoVisualizacao = 'EDITOR';
     this.sincronizarIntegridadePropostaAtual();
@@ -2715,6 +3517,7 @@ window.Aba5Propostas = {
   },
 
   executarCarregarProposta(id) {
+    this.editandoObservacoes = false;
     const prop = Store.state.propostas.find((p) => p.id === id);
     if (prop) {
       this.propostaAtual = JSON.parse(JSON.stringify(prop));
@@ -2726,9 +3529,316 @@ window.Aba5Propostas = {
     }
   },
 
+  aoDigitarBuscaTopo(termo) {
+    const dropdown = document.getElementById('dropdown-resultados-busca-topo');
+    if (!dropdown) return;
+
+    const q = (termo || '').toLowerCase().trim();
+    if (!q) {
+      dropdown.classList.add('hidden');
+      dropdown.innerHTML = '';
+      return;
+    }
+
+    const clientes = Store.state.clientes || [];
+    const propostas = Store.state.propostas || [];
+
+    const clientesMatch = clientes.filter((c) => (c.nome || '').toLowerCase().includes(q));
+    const propostasMatch = propostas.filter((pr) => {
+      const cli = clientes.find((c) => c.id === pr.clienteId);
+      return (
+        (pr.nomeEvento || '').toLowerCase().includes(q) ||
+        (pr.codigo || '').toLowerCase().includes(q) ||
+        (cli && (cli.nome || '').toLowerCase().includes(q))
+      );
+    });
+
+    let html = '';
+
+    if (clientesMatch.length > 0) {
+      html += `<div class="px-3 py-1.5 bg-slate-50 text-[10px] font-bold uppercase tracking-wider text-slate-400">Clientes Encontrados (${clientesMatch.length})</div>`;
+      clientesMatch.slice(0, 8).forEach((c) => {
+        const qtdProps = propostas.filter((pr) => pr.clienteId === c.id).length;
+        html += `
+          <button
+            type="button"
+            onclick="Aba5Propostas.selecionarResultadoBuscaTopo('CLIENTE', '${c.id}')"
+            class="w-full text-left px-3.5 py-2 hover:bg-blue-50/80 flex items-center justify-between gap-2 transition cursor-pointer"
+          >
+            <span class="text-xs font-bold text-slate-800 truncate">${c.nome}</span>
+            <span class="text-[10px] font-semibold px-2 py-0.5 rounded-full shrink-0 ${
+              qtdProps > 0 ? 'bg-blue-100 text-blue-800' : 'bg-slate-100 text-slate-500'
+            }">${qtdProps > 0 ? `${qtdProps} ${qtdProps === 1 ? 'proposta' : 'propostas'}` : 'Sem proposta'}</span>
+          </button>
+        `;
+      });
+    }
+
+    if (propostasMatch.length > 0) {
+      html += `<div class="px-3 py-1.5 bg-slate-50 text-[10px] font-bold uppercase tracking-wider text-slate-400">Propostas / Eventos (${propostasMatch.length})</div>`;
+      propostasMatch.slice(0, 8).forEach((pr) => {
+        const cli = clientes.find((c) => c.id === pr.clienteId);
+        html += `
+          <button
+            type="button"
+            onclick="Aba5Propostas.selecionarResultadoBuscaTopo('PROPOSTA', '${pr.id}')"
+            class="w-full text-left px-3.5 py-2 hover:bg-indigo-50/80 flex items-center justify-between gap-2 transition cursor-pointer"
+          >
+            <div class="min-w-0 flex-1">
+              <div class="text-xs font-bold text-slate-800 truncate">${pr.codigo} • ${pr.nomeEvento || 'Evento'}</div>
+              ${cli ? `<div class="text-[11px] text-slate-500 truncate">Cliente: ${cli.nome}</div>` : ''}
+            </div>
+            <span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 shrink-0">${pr.status || 'Em Aberto'}</span>
+          </button>
+        `;
+      });
+    }
+
+    if (clientesMatch.length === 0 && propostasMatch.length === 0) {
+      html += `
+        <div class="p-3 text-center text-xs text-slate-500">
+          Nenhum cliente ou proposta encontrado para "<strong>${termo}</strong>".
+        </div>
+      `;
+    }
+
+    html += `
+      <button
+        type="button"
+        onclick="Aba5Propostas.selecionarResultadoBuscaTopo('NOVO_CLIENTE', '')"
+        class="w-full text-left px-3.5 py-2 bg-blue-50/50 hover:bg-blue-100/70 text-xs font-bold text-blue-700 flex items-center gap-1.5 transition cursor-pointer"
+      >
+        <i data-lucide="user-plus" class="w-3.5 h-3.5"></i>
+        <span>+ Cadastrar Novo Cliente</span>
+      </button>
+    `;
+
+    dropdown.innerHTML = html;
+    dropdown.classList.remove('hidden');
+    if (window.lucide) window.lucide.createIcons();
+
+    if (!this._listenerFecharBuscaTopoAtivo) {
+      this._listenerFecharBuscaTopoAtivo = true;
+      document.addEventListener('click', (e) => {
+        const inp = document.getElementById('input-busca-cliente-topo');
+        const drop = document.getElementById('dropdown-resultados-busca-topo');
+        if (drop && !drop.classList.contains('hidden')) {
+          if ((!inp || !inp.contains(e.target)) && !drop.contains(e.target)) {
+            drop.classList.add('hidden');
+          }
+        }
+      });
+    }
+  },
+
+  selecionarResultadoBuscaTopo(tipo, id) {
+    const dropdown = document.getElementById('dropdown-resultados-busca-topo');
+    if (dropdown) {
+      dropdown.classList.add('hidden');
+      dropdown.innerHTML = '';
+    }
+    const input = document.getElementById('input-busca-cliente-topo');
+    if (input) input.value = '';
+
+    if (tipo === 'NOVO_CLIENTE') {
+      this.cadastrarClienteRapido();
+    } else if (tipo === 'CLIENTE') {
+      this.aoMudarClienteTopo(id);
+    } else if (tipo === 'PROPOSTA') {
+      this.carregarPropostaPorId(id);
+    }
+  },
+
+  criarAtividadeParaEventoAtual() {
+    if (!this.propostaAtual) return;
+    const p = this.propostaAtual;
+    if (typeof AbaAgenda !== 'undefined') {
+      AbaAgenda.abrirModalTarefa(null, p.dataEvento || null, p.clienteId || null, p.id || null);
+    }
+  },
+
+  aoMudarClienteTopo(novoClienteId) {
+    if (novoClienteId === '__NOVO_CLIENTE__') {
+      const select = document.getElementById('seletor-cliente-topo');
+      if (select && this.propostaAtual) {
+        select.value = this.propostaAtual.clienteId || '';
+      }
+      this.cadastrarClienteRapido();
+      return;
+    }
+
+    if (!novoClienteId) return;
+
+    if (this.propostaAtual && this.propostaAtual.clienteId === novoClienteId) {
+      return;
+    }
+
+    // Se estiver em uma proposta nova sem ID e sem dados preenchidos, vincula direto
+    if (!this.propostaAtual?.id && !this.temConteudoRelevante()) {
+      this.propostaAtual.clienteId = novoClienteId;
+      this.sincronizarIntegridadePropostaAtual();
+      this.atualizarSnapshotReferencia();
+      this.render();
+      return;
+    }
+
+    // Se tiver conteúdo relevante na proposta atual, pede para salvar/descartar
+    if (this.temConteudoRelevante()) {
+      this.abrirModalConfirmacaoNovaProposta(`CLIENTE:${novoClienteId}`);
+    } else {
+      this.executarTrocaParaCliente(novoClienteId);
+    }
+  },
+
+  executarTrocaParaCliente(novoClienteId) {
+    const cli = (Store.state.clientes || []).find((c) => c.id === novoClienteId);
+    const propsCli = (Store.state.propostas || []).filter((p) => p.clienteId === novoClienteId);
+
+    if (propsCli.length > 0) {
+      this.executarCarregarProposta(propsCli[0].id);
+      App.mostrarToast(`Exibindo eventos e propostas de ${cli ? cli.nome : 'cliente'}.`);
+    } else {
+      this.propostaAtual = this.initPropostaVazia();
+      this.propostaAtual.clienteId = novoClienteId;
+      this.propostaAtual.nomeEvento = '';
+      this.modoVisualizacao = 'EDITOR';
+      this.sincronizarIntegridadePropostaAtual();
+      this.atualizarSnapshotReferencia();
+      this.render();
+      App.mostrarToast(`Nova proposta iniciada para ${cli ? cli.nome : 'o cliente'}.`);
+    }
+  },
+
+  abrirModalTrocarCliente() {
+    if (!this.propostaAtual) return;
+    const p = this.propostaAtual;
+    const clientes = [...(Store.state.clientes || [])].sort((a, b) =>
+      (a.nome || '').localeCompare(b.nome || '', 'pt-BR', { sensitivity: 'base' })
+    );
+    const cliAtual = clientes.find((c) => c.id === p.clienteId);
+
+    const html = `
+      <div class="fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-50 flex items-center justify-center p-4">
+        <div class="bg-white rounded-2xl shadow-2xl max-w-md w-full overflow-hidden border border-slate-200 animate-in fade-in zoom-in-95 duration-150">
+          <div class="bg-gradient-to-r from-blue-600 to-indigo-600 px-6 py-4 text-white flex items-center justify-between">
+            <div class="flex items-center gap-2.5">
+              <div class="w-8 h-8 rounded-lg bg-white/20 flex items-center justify-center">
+                <i data-lucide="arrow-left-right" class="w-5 h-5"></i>
+              </div>
+              <h3 class="font-bold text-base">Trocar Cliente da Proposta</h3>
+            </div>
+            <button type="button" onclick="App.fecharModal()" class="text-white/80 hover:text-white p-1 rounded-lg hover:bg-white/10 transition">
+              <i data-lucide="x" class="w-5 h-5"></i>
+            </button>
+          </div>
+
+          <div class="p-6 space-y-4">
+            <p class="text-xs text-slate-600 leading-relaxed">
+              Você está reatribuindo a proposta <strong class="font-mono text-slate-900">${p.codigo}</strong> para outro cliente.
+            </p>
+
+            <div class="bg-slate-50 border border-slate-200 rounded-xl p-3 text-xs space-y-1">
+              <div><span class="text-slate-400">Cliente Atual:</span> <strong class="text-slate-800">${cliAtual ? cliAtual.nome : 'Nenhum'}</strong></div>
+              <div><span class="text-slate-400">Nome do Evento:</span> <strong class="text-slate-800">${p.nomeEvento || 'Sem nome'}</strong></div>
+            </div>
+
+            <div>
+              <label class="block text-xs font-bold text-slate-700 mb-1">Selecione o Novo Cliente *</label>
+              <select id="modal-trocar-cliente-select" class="input-minimal w-full font-semibold">
+                <option value="">-- Escolha um cliente --</option>
+                ${clientes
+                  .map(
+                    (c) =>
+                      `<option value="${c.id}" ${p.clienteId === c.id ? 'disabled' : ''}>${c.nome} ${
+                        p.clienteId === c.id ? '(atual)' : ''
+                      }</option>`
+                  )
+                  .join('')}
+              </select>
+            </div>
+
+            <div>
+              <label class="block text-xs font-bold text-slate-700 mb-1">Revisar Nome do Evento (Opcional)</label>
+              <input
+                type="text"
+                id="modal-trocar-cliente-evento"
+                value="${p.nomeEvento || ''}"
+                placeholder="Ex: Casamento no Campo"
+                class="input-minimal w-full"
+              />
+              <p class="text-[11px] text-slate-400 mt-1">Ajuste o nome do evento para evitar referências ao cliente anterior.</p>
+            </div>
+
+            <div class="flex gap-2 pt-2 border-t border-slate-100">
+              <button
+                type="button"
+                onclick="App.fecharModal()"
+                class="btn-secondary flex-1 py-2 text-xs font-semibold"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                onclick="Aba5Propostas.confirmarTrocaClienteModal()"
+                class="btn-primary flex-1 py-2 text-xs font-bold shadow-xs"
+              >
+                Confirmar Transferência
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    `;
+
+    App.abrirModal(html);
+  },
+
+  confirmarTrocaClienteModal() {
+    const select = document.getElementById('modal-trocar-cliente-select');
+    const inputEvento = document.getElementById('modal-trocar-cliente-evento');
+    const novoCliId = select?.value;
+
+    if (!novoCliId) {
+      App.mostrarToast('Por favor, selecione o novo cliente.', 'warning');
+      return;
+    }
+
+    if (!this.propostaAtual) return;
+
+    this.propostaAtual.clienteId = novoCliId;
+    if (inputEvento && typeof inputEvento.value === 'string') {
+      this.propostaAtual.nomeEvento = inputEvento.value.trim();
+    }
+
+    if (this.propostaAtual.id) {
+      const idx = (Store.state.propostas || []).findIndex((pr) => pr.id === this.propostaAtual.id);
+      if (idx >= 0) {
+        Store.state.propostas[idx].clienteId = novoCliId;
+        Store.state.propostas[idx].nomeEvento = this.propostaAtual.nomeEvento;
+        Store.save();
+      }
+    }
+
+    const cli = (Store.state.clientes || []).find((c) => c.id === novoCliId);
+    this.sincronizarIntegridadePropostaAtual();
+    this.atualizarSnapshotReferencia();
+    App.fecharModal();
+    this.render();
+    App.mostrarToast(`Proposta ${this.propostaAtual.codigo} vinculada com sucesso a ${cli ? cli.nome : 'novo cliente'}.`);
+  },
+
   carregarPropostaPorId(id) {
+    if (!id) return;
     if (id === '__NOVA__') {
       this.solicitarNovaProposta();
+      return;
+    }
+    if (id === '__NOVA_DESTE_CLIENTE__') {
+      this.solicitarNovaPropostaParaCliente(this.propostaAtual?.clienteId);
+      return;
+    }
+    if (id === '__TODAS__') {
+      this.alternarModoVisualizacao('LISTA');
       return;
     }
     if (this.propostaAtual && this.propostaAtual.id === id) {
@@ -2750,14 +3860,9 @@ window.Aba5Propostas = {
       return false;
     }
 
-    // Se o nome do evento estiver vazio, gera automaticamente a partir do cliente ou código
+    // Se o nome do evento estiver vazio, gera automaticamente a partir do código
     if (!p.nomeEvento || !p.nomeEvento.trim()) {
-      const cli = (Store.state.clientes || []).find((c) => c.id === p.clienteId);
-      if (cli && cli.nome) {
-        p.nomeEvento = `Evento ${cli.nome.trim()}`;
-      } else {
-        p.nomeEvento = `Proposta ${p.codigo || 'Sem Código'}`;
-      }
+      p.nomeEvento = `Evento ${p.codigo || ''}`.trim();
     } else {
       p.nomeEvento = p.nomeEvento.trim();
     }
@@ -2767,11 +3872,11 @@ window.Aba5Propostas = {
       p.escalacaoBebidas = {};
     }
     const insumos = Store.state.insumos || [];
-    // Limpar marcas que pertençam a outra linha para não corromper a proposta salva
+    // Validar marcas da escalação: apenas remove se o insumo foi deletado do catálogo (preserva mesclas entre linhas)
     Object.keys(p.escalacaoBebidas).forEach((grupo) => {
       const idAtual = p.escalacaoBebidas[grupo];
       const ins = insumos.find((i) => i.id === idAtual);
-      if (ins && !ins.semLinha && ins.linha !== p.linhaInsumos) {
+      if (!ins) {
         delete p.escalacaoBebidas[grupo];
       }
     });
@@ -2837,6 +3942,7 @@ window.Aba5Propostas = {
           }
         }
 
+        p.atualizadoEm = new Date().toISOString();
         const copia = JSON.parse(JSON.stringify(p));
         // Preservar estado operacional de reserva de estoque gerenciado pela Aba 6
         if (anterior.estoqueBaixado !== undefined) copia.estoqueBaixado = anterior.estoqueBaixado;
@@ -2849,13 +3955,17 @@ window.Aba5Propostas = {
         if ((!copia.fluxoCaixa || copia.fluxoCaixa.length === 0) && Array.isArray(anterior.fluxoCaixa)) {
           copia.fluxoCaixa = JSON.parse(JSON.stringify(anterior.fluxoCaixa));
         }
-        Store.state.propostas[idx] = copia;
+        // Move a proposta modificada para a 1ª posição (topo das propostas recentes)
+        Store.state.propostas.splice(idx, 1);
+        Store.state.propostas.unshift(copia);
       } else {
+        p.atualizadoEm = new Date().toISOString();
         Store.garantirHistoricoVersoesProposta(p);
         Store.state.propostas.unshift(JSON.parse(JSON.stringify(p)));
       }
     } else {
       p.id = 'prop-' + Date.now();
+      p.atualizadoEm = new Date().toISOString();
       p.estoqueBaixado = false;
       p.movimentacaoEstoque = {};
       p.versoesNegociacao = [];
@@ -3724,9 +4834,11 @@ window.Aba5Propostas = {
     this.propostaAtual = this.initPropostaVazia();
     if (cli) {
       this.propostaAtual.clienteId = cli.id;
-      this.propostaAtual.nomeEvento = `Evento ${cli.nome.trim()}`;
+      this.propostaAtual.nomeEvento = '';
     }
     this.modoVisualizacao = 'EDITOR';
+    this.sincronizarIntegridadePropostaAtual();
+    this.atualizarSnapshotReferencia();
     if (App.abaAtiva !== 'propostas') {
       App.navegarPara('propostas');
     } else {
@@ -4405,28 +5517,187 @@ window.Aba5Propostas = {
     }
   },
 
+  renderBlocoObservacoesComerciais(p) {
+    if (this.editandoObservacoes) {
+      return `
+        <div class="mt-4 pt-3 border-t border-slate-100">
+          <div class="flex items-center justify-between gap-2 mb-2">
+            <div class="flex items-center gap-1.5 min-w-0">
+              <i data-lucide="file-text" class="w-4 h-4 text-blue-600 shrink-0"></i>
+              <label class="text-xs font-bold text-slate-800 truncate">
+                Observações Comerciais (Exibidas no rodapé do PDF do Cliente)
+              </label>
+            </div>
+            <div class="flex items-center gap-1.5 shrink-0">
+              <button
+                type="button"
+                onclick="Aba5Propostas.cancelarEdicaoObservacoes()"
+                class="btn-secondary py-1 px-2.5 text-xs text-slate-600 hover:text-slate-800 font-semibold"
+                title="Cancelar edição"
+              >
+                <i data-lucide="x" class="w-3.5 h-3.5 mr-1"></i>
+                <span>Cancelar</span>
+              </button>
+              <button
+                type="button"
+                onclick="Aba5Propostas.salvarEdicaoObservacoes()"
+                class="btn-primary py-1 px-3 text-xs bg-emerald-600 hover:bg-emerald-700 font-bold shadow-xs flex items-center gap-1"
+                title="Salvar alterações nas observações"
+              >
+                <i data-lucide="check" class="w-3.5 h-3.5"></i>
+                <span>Salvar</span>
+              </button>
+            </div>
+          </div>
+          <div class="space-y-1.5">
+            <textarea
+              id="textarea-observacoes-proposta"
+              rows="5"
+              placeholder="Digite observações importantes sobre o atendimento, equipe, estrutura ou condições..."
+              class="input-minimal text-xs font-medium w-full p-3 leading-relaxed focus:bg-white resize-y"
+            >${this.esc(p.observacoesProposta || '')}</textarea>
+            <p class="text-[11px] text-slate-400">
+              Dica: As quebras de linha serão respeitadas na proposta e no rodapé do PDF comercial.
+            </p>
+          </div>
+        </div>
+      `;
+    }
+
+    // Modo Fechado (Visualização Completa sem Scrollbar):
+    const temTexto = Boolean(p.observacoesProposta && p.observacoesProposta.trim());
+    return `
+      <div class="mt-4 pt-3 border-t border-slate-100">
+        <div class="flex items-center justify-between gap-2 mb-2">
+          <div class="flex items-center gap-1.5 min-w-0">
+            <i data-lucide="file-text" class="w-4 h-4 text-blue-600 shrink-0"></i>
+            <span class="text-xs font-bold text-slate-800 truncate">
+              Observações Comerciais (Exibidas no rodapé do PDF do Cliente)
+            </span>
+            ${
+              temTexto
+                ? `<span class="hidden sm:inline-block text-[10px] font-bold text-blue-700 bg-blue-50 border border-blue-200 px-1.5 py-0.2 rounded-md">Visível no PDF</span>`
+                : ''
+            }
+          </div>
+          <button
+            type="button"
+            onclick="Aba5Propostas.iniciarEdicaoObservacoes()"
+            class="btn-secondary py-1 px-2.5 text-xs text-blue-700 hover:bg-blue-50/80 border-blue-200 font-bold shadow-2xs flex items-center gap-1.5 shrink-0"
+            title="Editar texto das observações comerciais"
+          >
+            <i data-lucide="edit-3" class="w-3.5 h-3.5 text-blue-600"></i>
+            <span>Editar</span>
+          </button>
+        </div>
+
+        <div class="bg-slate-50 border border-slate-200/90 rounded-xl p-3.5 text-xs text-slate-800 leading-relaxed min-h-[48px]">
+          ${
+            temTexto
+              ? `<div class="whitespace-pre-line font-medium text-slate-800 break-words">${this.esc(p.observacoesProposta.trim())}</div>`
+              : `<p class="text-slate-400 italic">Nenhuma observação comercial registrada. Clique em "Editar" para adicionar informações sobre a equipe, estrutura, regras ou convidados.</p>`
+          }
+        </div>
+      </div>
+    `;
+  },
+
+  iniciarEdicaoObservacoes() {
+    this.editandoObservacoes = true;
+    const container = document.getElementById('bloco-observacoes-comerciais-wrapper');
+    if (container && this.propostaAtual) {
+      container.innerHTML = this.renderBlocoObservacoesComerciais(this.propostaAtual);
+      if (window.lucide) window.lucide.createIcons();
+      const ta = document.getElementById('textarea-observacoes-proposta');
+      if (ta) {
+        ta.focus();
+        ta.selectionStart = ta.selectionEnd = ta.value.length;
+      }
+    } else {
+      this.render();
+    }
+  },
+
+  salvarEdicaoObservacoes() {
+    if (!this.propostaAtual) return;
+    const ta = document.getElementById('textarea-observacoes-proposta');
+    const novoTexto = ta ? ta.value : (this.propostaAtual.observacoesProposta || '');
+    this.propostaAtual.observacoesProposta = novoTexto;
+
+    // Se a proposta já estiver salva no histórico, atualiza no Store também
+    if (this.propostaAtual.id) {
+      const propSalva = (Store.state.propostas || []).find((pr) => pr.id === this.propostaAtual.id);
+      if (propSalva) {
+        propSalva.observacoesProposta = novoTexto;
+        Store.registrarModificacaoProposta(this.propostaAtual.id);
+        Store.save();
+      }
+    }
+
+    this.atualizarSnapshotReferencia();
+    this.editandoObservacoes = false;
+    const container = document.getElementById('bloco-observacoes-comerciais-wrapper');
+    if (container) {
+      container.innerHTML = this.renderBlocoObservacoesComerciais(this.propostaAtual);
+      if (window.lucide) window.lucide.createIcons();
+    } else {
+      this.render();
+    }
+    App.mostrarToast('Observações comerciais salvas com sucesso!');
+  },
+
+  cancelarEdicaoObservacoes() {
+    this.editandoObservacoes = false;
+    const container = document.getElementById('bloco-observacoes-comerciais-wrapper');
+    if (container && this.propostaAtual) {
+      container.innerHTML = this.renderBlocoObservacoesComerciais(this.propostaAtual);
+      if (window.lucide) window.lucide.createIcons();
+    } else {
+      this.render();
+    }
+  },
+
   anotacaoEmEdicaoId: null,
 
   renderBlocoTimelineNegociacao(p) {
     const timeline = Array.isArray(p.timelineNegociacao) ? p.timelineNegociacao : [];
+    const rec6 = this.isBlocoRecolhido('bloco-6');
 
     return `
       <!-- BLOCO 6: Linha do Tempo & Histórico da Negociação -->
       <div class="bg-white border border-slate-200 rounded-2xl p-5 shadow-sm space-y-4">
-        <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 pb-3 border-b border-slate-100">
-          <div class="flex items-center gap-2.5">
-            <div class="w-8 h-8 rounded-lg bg-indigo-50 text-indigo-600 flex items-center justify-center">
+        <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 ${rec6 ? '' : 'pb-3 border-b border-slate-100'}">
+          <div 
+            class="flex items-center gap-2.5 cursor-pointer select-none group min-w-0"
+            onclick="Aba5Propostas.toggleBloco('bloco-6')"
+            title="${rec6 ? 'Clique para expandir' : 'Clique para recolher'}"
+          >
+            <div class="w-8 h-8 rounded-lg bg-indigo-50 text-indigo-600 flex items-center justify-center shrink-0 group-hover:bg-indigo-100 transition">
               <i data-lucide="history" class="w-4 h-4"></i>
             </div>
-            <div>
-              <div class="flex items-center gap-2">
-                <h2 class="text-base font-bold text-slate-900">6. Linha do Tempo da Negociação</h2>
+            <div class="min-w-0">
+              <div class="flex items-center gap-2 flex-wrap">
+                <h2 class="text-base font-bold text-slate-900 group-hover:text-indigo-600 transition">6. Linha do Tempo da Negociação</h2>
                 <span class="text-xs px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-800 font-bold">${timeline.length} registro(s)</span>
               </div>
               <p class="text-xs text-slate-500">Histórico de anotações, combinados com o cliente e decisões registradas com data e hora.</p>
             </div>
           </div>
+
+          <div class="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onclick="Aba5Propostas.toggleBloco('bloco-6')"
+              class="p-1.5 text-slate-400 hover:text-indigo-600 hover:bg-indigo-50 rounded-lg transition"
+              title="${rec6 ? 'Expandir seção' : 'Recolher seção'}"
+            >
+              <i data-lucide="${rec6 ? 'chevron-down' : 'chevron-up'}" class="w-4 h-4"></i>
+            </button>
+          </div>
         </div>
+
+        <!-- Conteúdo Bloco 6 (Recolhe Tudo) -->
+        <div class="${rec6 ? 'hidden' : 'space-y-4'}">
 
         <!-- Campo para Adicionar Nova Anotação -->
         <div class="bg-slate-50/80 border border-slate-200 rounded-xl p-3.5 space-y-2.5">
@@ -4552,6 +5823,7 @@ window.Aba5Propostas = {
           `
           }
         </div>
+        </div>
       </div>
     `;
   },
@@ -4559,18 +5831,23 @@ window.Aba5Propostas = {
   renderBlocoFluxoCaixa(p, consolidado) {
     const calc = Store.calcularFluxoCaixaProposta(p);
     const movs = Array.isArray(p.fluxoCaixa) ? p.fluxoCaixa : [];
+    const rec7 = this.isBlocoRecolhido('bloco-7');
 
     return `
       <!-- BLOCO 7: Fluxo de Caixa do Evento & Gestão de Pagamentos -->
       <div class="bg-white border border-slate-200 rounded-2xl p-5 shadow-sm space-y-4">
-        <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 pb-3 border-b border-slate-100">
-          <div class="flex items-center gap-2.5">
-            <div class="w-8 h-8 rounded-lg bg-emerald-50 text-emerald-600 flex items-center justify-center">
+        <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 ${rec7 ? '' : 'pb-3 border-b border-slate-100'}">
+          <div 
+            class="flex items-center gap-2.5 cursor-pointer select-none group min-w-0"
+            onclick="Aba5Propostas.toggleBloco('bloco-7')"
+            title="${rec7 ? 'Clique para expandir' : 'Clique para recolher'}"
+          >
+            <div class="w-8 h-8 rounded-lg bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0 group-hover:bg-emerald-100 transition">
               <i data-lucide="wallet" class="w-4 h-4"></i>
             </div>
-            <div>
-              <div class="flex items-center gap-2">
-                <h2 class="text-base font-bold text-slate-900">7. Fluxo de Caixa & Pagamentos do Evento</h2>
+            <div class="min-w-0">
+              <div class="flex items-center gap-2 flex-wrap">
+                <h2 class="text-base font-bold text-slate-900 group-hover:text-emerald-600 transition">7. Fluxo de Caixa & Pagamentos do Evento</h2>
                 <span class="text-xs px-2.5 py-0.5 rounded-full font-extrabold ${
                   calc.statusPagamento === 'QUITADO'
                     ? 'bg-emerald-100 text-emerald-800 border border-emerald-300'
@@ -4580,30 +5857,48 @@ window.Aba5Propostas = {
                 }">
                   ${calc.percentualPago}% Pago
                 </span>
+                <span class="text-xs font-semibold text-slate-500">
+                  Saldo: <strong class="${calc.saldoRestante > 0 ? 'text-amber-600' : 'text-emerald-600'}">${Store.formatCurrency(calc.saldoRestante)}</strong>
+                </span>
               </div>
               <p class="text-xs text-slate-500">Controle entradas (recebimentos do cliente) e saídas imediatas com saldo em caixa em tempo real.</p>
             </div>
           </div>
 
-          <div class="flex items-center gap-2">
+          <div class="flex items-center gap-2 shrink-0">
+            ${
+              !rec7
+                ? `<button
+                    type="button"
+                    onclick="Aba5Propostas.abrirModalNovaMovimentacao('ENTRADA')"
+                    class="btn-primary py-1.5 px-3 text-xs font-bold bg-emerald-600 hover:bg-emerald-700 flex items-center gap-1.5 shadow-xs"
+                  >
+                    <i data-lucide="plus" class="w-3.5 h-3.5"></i>
+                    <span>+ Entrada</span>
+                  </button>
+                  <button
+                    type="button"
+                    onclick="Aba5Propostas.abrirModalNovaMovimentacao('SAIDA')"
+                    class="btn-secondary py-1.5 px-3 text-xs font-bold text-rose-700 hover:bg-rose-50 border-rose-200 flex items-center gap-1.5"
+                  >
+                    <i data-lucide="minus" class="w-3.5 h-3.5"></i>
+                    <span>- Saída</span>
+                  </button>`
+                : ''
+            }
             <button
               type="button"
-              onclick="Aba5Propostas.abrirModalNovaMovimentacao('ENTRADA')"
-              class="btn-primary py-1.5 px-3 text-xs font-bold bg-emerald-600 hover:bg-emerald-700 flex items-center gap-1.5 shadow-xs"
+              onclick="Aba5Propostas.toggleBloco('bloco-7')"
+              class="p-1.5 text-slate-400 hover:text-emerald-600 hover:bg-emerald-50 rounded-lg transition"
+              title="${rec7 ? 'Expandir seção' : 'Recolher seção'}"
             >
-              <i data-lucide="plus" class="w-3.5 h-3.5"></i>
-              <span>+ Entrada (Recebimento)</span>
-            </button>
-            <button
-              type="button"
-              onclick="Aba5Propostas.abrirModalNovaMovimentacao('SAIDA')"
-              class="btn-secondary py-1.5 px-3 text-xs font-bold text-rose-700 hover:bg-rose-50 border-rose-200 flex items-center gap-1.5"
-            >
-              <i data-lucide="minus" class="w-3.5 h-3.5"></i>
-              <span>- Saída (Despesa)</span>
+              <i data-lucide="${rec7 ? 'chevron-down' : 'chevron-up'}" class="w-4 h-4"></i>
             </button>
           </div>
         </div>
+
+        <!-- Conteúdo Bloco 7 (Recolhe Tudo) -->
+        <div class="${rec7 ? 'hidden' : 'space-y-4'}">
 
         <!-- 4 CARDS DE KPIs FINANCEIROS -->
         <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
@@ -4750,6 +6045,7 @@ window.Aba5Propostas = {
             </div>
           `
           }
+        </div>
         </div>
       </div>
     `;
