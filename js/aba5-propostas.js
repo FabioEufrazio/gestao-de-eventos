@@ -220,96 +220,117 @@ window.Aba5Propostas = {
       </div>
 
       <!-- Barra Superior da Proposta -->
-      <div class="bg-white border border-slate-200 rounded-2xl p-4 shadow-xs mb-5 flex flex-col lg:flex-row lg:items-start lg:justify-between gap-4">
-        <!-- Esquerda: Busca por Nome/Proposta + Cliente Selecionado + Propostas + Tarefas/Agenda -->
-        <div class="space-y-3 min-w-0 flex-1">
-          <!-- Linha 1: Campo de Busca por Nome ou Proposta + Nome do Cliente Selecionado -->
-          <div class="flex items-center gap-2.5 flex-wrap">
+      <div class="bg-white border border-slate-200 rounded-2xl p-4 shadow-xs mb-5 space-y-3">
+        <!-- Linha 1: Busca + Cliente Selecionado à frente + Botões de Ação à direita (aproveitando toda a largura) -->
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div class="flex items-center gap-2.5 flex-wrap flex-1 min-w-0">
             <div class="w-9 h-9 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center shrink-0 border border-blue-100">
               <i data-lucide="user" class="w-5 h-5"></i>
             </div>
 
-            <div class="flex items-center gap-2.5 flex-wrap flex-1 min-w-0">
-              <!-- Campo de Busca por Nome do Cliente ou Proposta do Evento -->
-              <div class="relative w-full sm:w-72">
-                <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"></i>
-                <input
-                  type="text"
-                  id="input-busca-cliente-topo"
-                  placeholder="Buscar cliente ou proposta do evento..."
-                  oninput="Aba5Propostas.aoDigitarBuscaTopo(this.value)"
-                  onfocus="Aba5Propostas.aoDigitarBuscaTopo(this.value)"
-                  autocomplete="off"
-                  class="w-full pl-9 pr-8 py-1.5 text-xs font-semibold text-slate-800 bg-slate-50 hover:bg-slate-100/80 focus:bg-white rounded-xl border border-slate-200 focus:border-blue-500 focus:outline-none transition shadow-2xs"
-                />
-                <div
-                  id="dropdown-resultados-busca-topo"
-                  class="hidden absolute left-0 right-0 top-full mt-1.5 bg-white border border-slate-200 rounded-xl shadow-xl z-40 max-h-64 overflow-y-auto divide-y divide-slate-100"
-                ></div>
-              </div>
+            <!-- Campo de Busca por Nome do Cliente ou Proposta do Evento -->
+            <div class="relative w-full sm:w-64">
+              <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"></i>
+              <input
+                type="text"
+                id="input-busca-cliente-topo"
+                placeholder="Buscar cliente ou proposta..."
+                oninput="Aba5Propostas.aoDigitarBuscaTopo(this.value)"
+                onfocus="Aba5Propostas.aoDigitarBuscaTopo(this.value)"
+                autocomplete="off"
+                class="w-full pl-9 pr-8 py-1.5 text-xs font-semibold text-slate-800 bg-slate-50 hover:bg-slate-100/80 focus:bg-white rounded-xl border border-slate-200 focus:border-blue-500 focus:outline-none transition shadow-2xs"
+              />
+              <div
+                id="dropdown-resultados-busca-topo"
+                class="hidden absolute left-0 right-0 top-full mt-1.5 bg-white border border-slate-200 rounded-xl shadow-xl z-40 max-h-64 overflow-y-auto divide-y divide-slate-100"
+              ></div>
+            </div>
 
-              <!-- Botão rápido de adicionar novo cliente -->
-              <button
-                type="button"
-                onclick="Aba5Propostas.cadastrarClienteRapido()"
-                class="p-1.5 text-blue-600 hover:text-blue-800 hover:bg-blue-50 rounded-lg border border-blue-200 transition shadow-2xs shrink-0"
-                title="Cadastrar Novo Cliente Agora"
-              >
-                <i data-lucide="user-plus" class="w-4 h-4"></i>
-              </button>
+            <!-- Botão rápido de adicionar novo cliente -->
+            <button
+              type="button"
+              onclick="Aba5Propostas.cadastrarClienteRapido()"
+              class="p-1.5 text-blue-600 hover:text-blue-800 hover:bg-blue-50 rounded-lg border border-blue-200 transition shadow-2xs shrink-0"
+              title="Cadastrar Novo Cliente Agora"
+            >
+              <i data-lucide="user-plus" class="w-4 h-4"></i>
+            </button>
 
-              ${
-                clienteObj
-                  ? `
-                    <div class="inline-flex items-center gap-2 bg-blue-50/60 border border-blue-200 px-3 py-1 rounded-xl">
-                      <span class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Cliente:</span>
-                      <span class="text-sm sm:text-base font-black text-slate-900 truncate max-w-[240px]">${clienteObj.nome}</span>
-                    </div>
-                  `
-                  : ''
-              }
-
-              <span class="font-mono font-bold text-blue-700 bg-blue-50 border border-blue-200 px-2 py-0.5 rounded text-xs shrink-0">
-                ${p.codigo || 'NOVA'}
-              </span>
-
-              <span class="text-[11px] font-bold px-2.5 py-0.5 rounded-full border shrink-0 ${
-                p.status === 'Aprovada'
-                  ? 'bg-emerald-50 text-emerald-800 border-emerald-300'
-                  : p.status === 'Em Negociação'
-                  ? 'bg-amber-50 text-amber-800 border-amber-300'
-                  : p.status === 'Realizada'
-                  ? 'bg-indigo-50 text-indigo-800 border-indigo-300'
-                  : p.status === 'Cancelada'
-                  ? 'bg-red-50 text-red-700 border-red-200'
-                  : 'bg-blue-50 text-blue-700 border-blue-200'
-              }">
-                ${p.status || 'Em Aberto'}
-              </span>
-
-              ${
-                clienteObj && propostasDesteCli.length > 1
-                  ? `
+            <!-- Nome do Cliente à frente do campo de busca -->
+            ${
+              clienteObj
+                ? `
+                  <div class="inline-flex items-center gap-2 bg-blue-50/60 border border-blue-200 pl-3 pr-1.5 py-1 rounded-xl min-w-0">
+                    <span class="text-[11px] font-bold uppercase tracking-wider text-slate-400 shrink-0">Cliente:</span>
+                    <span class="text-sm font-black text-slate-900 truncate max-w-[220px]">${clienteObj.nome}</span>
                     <button
                       type="button"
-                      onclick="Aba5Propostas.abrirComparativoPropostasCliente('${clienteObj.id}')"
-                      class="inline-flex items-center gap-1.5 text-[11px] font-bold text-blue-700 bg-blue-50 hover:bg-blue-100 border border-blue-300 px-2.5 py-0.5 rounded-lg transition shadow-2xs hover:scale-102 cursor-pointer"
-                      title="Ver e comparar as ${propostasDesteCli.length} propostas deste cliente lado a lado"
+                      onclick="Aba5Propostas.solicitarNovaPropostaParaCliente('${clienteObj.id}')"
+                      class="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 px-2 py-0.5 rounded-lg transition cursor-pointer shrink-0"
+                      title="Criar uma nova proposta em branco para ${clienteObj.nome}"
                     >
-                      <i data-lucide="columns-2" class="w-3.5 h-3.5 text-blue-600"></i>
-                      <span>Ver Lado a Lado (${propostasDesteCli.length})</span>
+                      <i data-lucide="file-plus-2" class="w-3 h-3"></i>
+                      <span>+ Nova Proposta</span>
                     </button>
-                  `
-                  : ''
-              }
-            </div>
+                  </div>
+                `
+                : ''
+            }
           </div>
 
-          <!-- Linha 2: Seletor de Eventos/Propostas DESTE CLIENTE (Fica em branco se não houver proposta salva para o cliente) -->
+          <!-- Botões de Ação alinhados à direita na Linha 1 -->
+          <div class="flex flex-wrap items-center gap-2 shrink-0">
+            <!-- Início (Home) -->
+            <button
+              type="button"
+              onclick="App.navegarPara('home')"
+              class="btn-secondary text-xs py-1.5 px-3 font-semibold text-slate-700 hover:text-blue-600 hover:border-blue-300"
+              title="Voltar para a Tela Inicial (Home)"
+            >
+              <i data-lucide="home" class="w-4 h-4 text-blue-600"></i>
+              <span>Início</span>
+            </button>
+
+            <!-- Histórico / Ver Todas -->
+            <button
+              type="button"
+              onclick="Aba5Propostas.alternarModoVisualizacao('LISTA')"
+              class="btn-secondary text-xs py-1.5 px-3 font-semibold"
+              title="Ver todas as propostas salvas no histórico"
+            >
+              <i data-lucide="layout-list" class="w-4 h-4 text-blue-600"></i>
+              <span>Histórico (${propostasSalvas.length})</span>
+            </button>
+
+            <!-- Nova Proposta em Branco -->
+            <button
+              type="button"
+              onclick="Aba5Propostas.solicitarNovaProposta()"
+              class="btn-secondary text-xs py-1.5 px-3 font-semibold"
+              title="Criar nova proposta em branco"
+            >
+              <i data-lucide="file-plus" class="w-4 h-4 text-blue-600"></i>
+              <span>Nova</span>
+            </button>
+
+            <!-- Exportar PDF Comercial -->
+            <button
+              type="button"
+              onclick="Aba5Propostas.exportarPdfCliente()"
+              class="btn-primary text-xs py-1.5 px-3.5 font-bold shadow-xs"
+              title="Exportar PDF comercial para o cliente"
+            >
+              <i data-lucide="file-check-2" class="w-4 h-4"></i>
+              <span>Exportar PDF</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Linha 2: Proposta Atual, Código, Status, Trocar Cliente da Proposta & Evento -->
+        <div class="pt-2 border-t border-slate-100 flex items-center gap-2.5 flex-wrap">
           ${
             clienteObj && propostasDesteCli.length > 0
               ? `
-          <div class="flex items-center gap-3 flex-wrap">
             <div class="flex items-center bg-slate-50 border border-slate-200 hover:border-blue-300 hover:bg-white rounded-xl px-2.5 py-1.5 shadow-2xs transition" title="Alternar evento ou proposta deste cliente">
               <i data-lucide="folder-open" class="w-4 h-4 text-blue-600 mr-2 shrink-0"></i>
               <span class="text-xs font-semibold text-slate-500 mr-1.5">Evento / Proposta:</span>
@@ -318,6 +339,11 @@ window.Aba5Propostas = {
                 onchange="Aba5Propostas.carregarPropostaPorId(this.value)"
                 class="text-xs font-bold text-slate-800 bg-transparent focus:outline-none cursor-pointer pr-1 max-w-[260px] sm:max-w-md truncate"
               >
+                ${
+                  !p.id
+                    ? `<option value="" selected>✨ ${p.codigo || 'NOVA'} • Nova Proposta (Em criação)</option>`
+                    : ''
+                }
                 ${propostasDesteCli
                   .map(
                     (prop) =>
@@ -331,22 +357,73 @@ window.Aba5Propostas = {
                 <option value="__TODAS__">🔍 Ver todas as propostas no Histórico Geral</option>
               </select>
             </div>
-
-            <!-- Badge do Evento Atual -->
-            <span
-              id="badge-nome-evento-topo"
-              class="text-xs text-slate-600 font-medium flex items-center gap-1.5 bg-slate-50 border border-slate-200/80 rounded-xl px-2.5 py-1.5 shadow-2xs ${p.nomeEvento ? '' : 'hidden'}"
-            >
-              <i data-lucide="calendar" class="w-3.5 h-3.5 text-blue-600"></i>
-              <span class="text-slate-400 text-[11px]">Evento:</span>
-              <strong id="badge-nome-evento-texto" class="text-slate-800 font-bold">${p.nomeEvento || ''}</strong>
-            </span>
-          </div>
               `
               : ''
           }
 
-          <!-- Linha 3: Tarefas, Agenda e Compromissos deste Cliente / Evento -->
+          <span class="font-mono font-bold text-blue-700 bg-blue-50 border border-blue-200 px-2.5 py-1 rounded-lg text-xs shrink-0">
+            ${p.codigo || 'NOVA'}
+          </span>
+
+          <span class="text-[11px] font-bold px-2.5 py-1 rounded-full border shrink-0 ${
+            p.status === 'Aprovada'
+              ? 'bg-emerald-50 text-emerald-800 border-emerald-300'
+              : p.status === 'Em Negociação'
+              ? 'bg-amber-50 text-amber-800 border-amber-300'
+              : p.status === 'Realizada'
+              ? 'bg-indigo-50 text-indigo-800 border-indigo-300'
+              : p.status === 'Cancelada'
+              ? 'bg-red-50 text-red-700 border-red-200'
+              : 'bg-blue-50 text-blue-700 border-blue-200'
+          }">
+            ${p.status || 'Em Aberto'}
+          </span>
+
+          <!-- Trocar cliente vinculado a ESTA proposta (na linha da proposta) -->
+          ${
+            clienteObj
+              ? `
+                <button
+                  type="button"
+                  onclick="Aba5Propostas.abrirModalTrocarCliente()"
+                  class="inline-flex items-center gap-1.5 text-[11px] font-bold text-slate-600 hover:text-blue-700 bg-slate-50 hover:bg-blue-50 border border-slate-200 hover:border-blue-300 px-2.5 py-1 rounded-lg transition cursor-pointer shrink-0"
+                  title="Trocar ou transferir o cliente vinculado a esta proposta"
+                >
+                  <i data-lucide="arrow-left-right" class="w-3.5 h-3.5 text-blue-600"></i>
+                  <span>Trocar Cliente</span>
+                </button>
+              `
+              : ''
+          }
+
+          ${
+            clienteObj && propostasDesteCli.length > 1
+              ? `
+                <button
+                  type="button"
+                  onclick="Aba5Propostas.abrirComparativoPropostasCliente('${clienteObj.id}')"
+                  class="inline-flex items-center gap-1.5 text-[11px] font-bold text-blue-700 bg-blue-50 hover:bg-blue-100 border border-blue-300 px-2.5 py-1 rounded-lg transition shadow-2xs cursor-pointer shrink-0"
+                  title="Ver e comparar as ${propostasDesteCli.length} propostas deste cliente lado a lado"
+                >
+                  <i data-lucide="columns-2" class="w-3.5 h-3.5 text-blue-600"></i>
+                  <span>Ver Lado a Lado (${propostasDesteCli.length})</span>
+                </button>
+              `
+              : ''
+          }
+
+          <!-- Badge do Evento Atual -->
+          <span
+            id="badge-nome-evento-topo"
+            class="text-xs text-slate-600 font-medium flex items-center gap-1.5 bg-slate-50 border border-slate-200/80 rounded-xl px-2.5 py-1 shadow-2xs ${p.nomeEvento && (!clienteObj || propostasDesteCli.length === 0) ? '' : 'hidden'}"
+          >
+            <i data-lucide="calendar" class="w-3.5 h-3.5 text-blue-600"></i>
+            <span class="text-slate-400 text-[11px]">Evento:</span>
+            <strong id="badge-nome-evento-texto" class="text-slate-800 font-bold">${p.nomeEvento || ''}</strong>
+          </span>
+        </div>
+
+        <!-- Linha 3: Tarefas, Agenda e Compromissos deste Cliente / Evento -->
           ${(() => {
             const todasTarefas = Store.state.tarefas || [];
             const tarefasRelacionadas = todasTarefas
@@ -430,54 +507,6 @@ window.Aba5Propostas = {
               </div>
             `;
           })()}
-        </div>
-
-        <!-- Direita: Botões de Ação (Mantidos) -->
-        <div class="flex flex-wrap items-center gap-2 shrink-0 lg:self-center">
-          <!-- Início (Home) -->
-          <button
-            type="button"
-            onclick="App.navegarPara('home')"
-            class="btn-secondary text-xs py-2 px-3 font-semibold text-slate-700 hover:text-blue-600 hover:border-blue-300"
-            title="Voltar para a Tela Inicial (Home)"
-          >
-            <i data-lucide="home" class="w-4 h-4 text-blue-600"></i>
-            <span>Início</span>
-          </button>
-
-          <!-- Histórico / Ver Todas -->
-          <button
-            type="button"
-            onclick="Aba5Propostas.alternarModoVisualizacao('LISTA')"
-            class="btn-secondary text-xs py-2 px-3 font-semibold"
-            title="Ver todas as propostas salvas no histórico"
-          >
-            <i data-lucide="layout-list" class="w-4 h-4 text-blue-600"></i>
-            <span>Histórico (${propostasSalvas.length})</span>
-          </button>
-
-          <!-- Nova Proposta em Branco -->
-          <button
-            type="button"
-            onclick="Aba5Propostas.solicitarNovaProposta()"
-            class="btn-secondary text-xs py-2 px-3 font-semibold"
-            title="Criar nova proposta em branco"
-          >
-            <i data-lucide="file-plus" class="w-4 h-4 text-blue-600"></i>
-            <span>Nova</span>
-          </button>
-
-          <!-- Exportar PDF Comercial -->
-          <button
-            type="button"
-            onclick="Aba5Propostas.exportarPdfCliente()"
-            class="btn-primary text-xs py-2 px-3.5 font-bold shadow-xs"
-            title="Exportar PDF comercial para o cliente"
-          >
-            <i data-lucide="file-check-2" class="w-4 h-4"></i>
-            <span>Exportar PDF</span>
-          </button>
-        </div>
       </div>
 
       ${this.renderBarraVersoesNegociacao(p, clienteObj)}
@@ -2708,9 +2737,23 @@ window.Aba5Propostas = {
 
   cadastrarClienteRapido() {
     Aba4Clientes.abrirModalCliente(null, (novoCliente) => {
-      if (this.propostaAtual && novoCliente) {
+      if (!novoCliente) return;
+
+      // Só vincula diretamente à proposta atual se ela for uma proposta NOVA em branco sem cliente.
+      // Se já houver uma proposta salva (com id) ou outro cliente vinculado, cria uma NOVA proposta
+      // limpa para o novo cliente sem nunca sobrescrever a proposta de outro cliente!
+      const propostaAtualEhNovaSemCliente =
+        this.propostaAtual && !this.propostaAtual.id && !this.propostaAtual.clienteId;
+
+      if (propostaAtualEhNovaSemCliente) {
         this.propostaAtual.clienteId = novoCliente.id;
+        this.sincronizarIntegridadePropostaAtual();
+        this.atualizarSnapshotReferencia();
         this.render();
+        App.mostrarToast(`Cliente ${novoCliente.nome} cadastrado e vinculado à proposta ${this.propostaAtual.codigo}.`);
+      } else {
+        this.solicitarNovaPropostaParaCliente(novoCliente.id);
+        App.mostrarToast(`Cliente ${novoCliente.nome} cadastrado! Nova proposta criada (a anterior foi preservada).`);
       }
     });
   },
@@ -3568,20 +3611,32 @@ window.Aba5Propostas = {
     let html = '';
 
     if (clientesMatch.length > 0) {
+      const estaEmNovaProposta = Boolean(this.propostaAtual && !this.propostaAtual.id);
       html += `<div class="px-3 py-1.5 bg-slate-50 text-[10px] font-bold uppercase tracking-wider text-slate-400">Clientes Encontrados (${clientesMatch.length})</div>`;
       clientesMatch.slice(0, 8).forEach((c) => {
         const qtdProps = propostas.filter((pr) => pr.clienteId === c.id).length;
         html += `
-          <button
-            type="button"
-            onclick="Aba5Propostas.selecionarResultadoBuscaTopo('CLIENTE', '${c.id}')"
-            class="w-full text-left px-3.5 py-2 hover:bg-blue-50/80 flex items-center justify-between gap-2 transition cursor-pointer"
-          >
-            <span class="text-xs font-bold text-slate-800 truncate">${c.nome}</span>
-            <span class="text-[10px] font-semibold px-2 py-0.5 rounded-full shrink-0 ${
-              qtdProps > 0 ? 'bg-blue-100 text-blue-800' : 'bg-slate-100 text-slate-500'
-            }">${qtdProps > 0 ? `${qtdProps} ${qtdProps === 1 ? 'proposta' : 'propostas'}` : 'Sem proposta'}</span>
-          </button>
+          <div class="w-full px-3 py-2 hover:bg-blue-50/80 flex items-center justify-between gap-2 transition">
+            <button
+              type="button"
+              onclick="Aba5Propostas.selecionarResultadoBuscaTopo('CLIENTE', '${c.id}')"
+              class="flex-1 min-w-0 text-left flex items-center justify-between gap-2 cursor-pointer"
+              title="${estaEmNovaProposta ? `Vincular ${c.nome} à nova proposta atual` : `Abrir propostas de ${c.nome}`}"
+            >
+              <span class="text-xs font-bold text-slate-800 truncate">${c.nome}</span>
+              <span class="text-[10px] font-semibold px-2 py-0.5 rounded-full shrink-0 ${
+                qtdProps > 0 ? 'bg-blue-100 text-blue-800' : 'bg-slate-100 text-slate-500'
+              }">${qtdProps > 0 ? `${qtdProps} ${qtdProps === 1 ? 'proposta' : 'propostas'}` : 'Sem proposta'}</span>
+            </button>
+            <button
+              type="button"
+              onclick="event.stopPropagation(); Aba5Propostas.selecionarResultadoBuscaTopo('NOVA_PROPOSTA_CLIENTE', '${c.id}')"
+              class="text-[10px] font-bold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 px-2 py-0.5 rounded-lg shrink-0 transition cursor-pointer"
+              title="Criar uma nova proposta em branco para ${c.nome}"
+            >
+              + Nova
+            </button>
+          </div>
         `;
       });
     }
@@ -3654,6 +3709,8 @@ window.Aba5Propostas = {
 
     if (tipo === 'NOVO_CLIENTE') {
       this.cadastrarClienteRapido();
+    } else if (tipo === 'NOVA_PROPOSTA_CLIENTE') {
+      this.solicitarNovaPropostaParaCliente(id);
     } else if (tipo === 'CLIENTE') {
       this.aoMudarClienteTopo(id);
     } else if (tipo === 'PROPOSTA') {
@@ -3685,12 +3742,15 @@ window.Aba5Propostas = {
       return;
     }
 
-    // Se estiver em uma proposta nova sem ID e sem dados preenchidos, vincula direto
-    if (!this.propostaAtual?.id && !this.temConteudoRelevante()) {
+    // Se estiver em uma proposta NOVA (ainda não salva / sem ID), SEMPRE vincula o cliente
+    // diretamente à proposta nova atual — sem descartá-la para carregar uma proposta antiga!
+    if (this.propostaAtual && !this.propostaAtual.id) {
+      const cli = (Store.state.clientes || []).find((c) => c.id === novoClienteId);
       this.propostaAtual.clienteId = novoClienteId;
       this.sincronizarIntegridadePropostaAtual();
       this.atualizarSnapshotReferencia();
       this.render();
+      App.mostrarToast(`Cliente ${cli ? cli.nome : ''} vinculado à nova proposta ${this.propostaAtual.codigo}.`);
       return;
     }
 

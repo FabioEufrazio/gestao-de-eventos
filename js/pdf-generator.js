@@ -470,7 +470,7 @@ window.PdfGenerator = {
   /**
    * Gera o PDF Operacional do Checklist de Utensílios e Equipamentos de Bar (Aba 7)
    */
-  exportarChecklistUtensilios(proposta, checklistUtensilios) {
+  exportarChecklistUtensilios(proposta, checklistUtensilios, opcoes = {}) {
     if (!window.jspdf || !window.jspdf.jsPDF) {
       window.print();
       return;
@@ -480,6 +480,7 @@ window.PdfGenerator = {
     const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
     const itens = checklistUtensilios.itens || [];
     const isGlobal = Boolean(proposta.isGlobal);
+    const somenteFaltantes = Boolean(opcoes && opcoes.somenteFaltantes);
 
     const qtdPendentesOuFaltantes = itens.filter((it) => {
       const nec = Math.max(1, Number(it.quantidade) || 1);
@@ -487,17 +488,31 @@ window.PdfGenerator = {
       return Boolean(it.pendente) || tenho < nec;
     }).length;
 
+    const totalUnidadesFaltantes = itens.reduce((acc, it) => {
+      const nec = Math.max(1, Math.round(Number(it.quantidade) || 1));
+      const tenho = it.qtdTenho !== undefined ? Math.max(0, Math.round(Number(it.qtdTenho) || 0)) : nec;
+      return acc + Math.max(0, nec - tenho);
+    }, 0);
+
     // Cabeçalho Operacional
-    doc.setFillColor(15, 23, 42); // #0F172A Dark Slate
+    if (somenteFaltantes) {
+      doc.setFillColor(180, 83, 9); // Amber 700 para destacar lista de pendências/compras
+    } else {
+      doc.setFillColor(15, 23, 42); // #0F172A Dark Slate
+    }
     doc.rect(0, 0, 210, 32, 'F');
 
     doc.setTextColor(255, 255, 255);
     doc.setFont('helvetica', 'bold');
     doc.setFontSize(9);
     doc.text(
-      isGlobal
-        ? 'CATÁLOGO & ACERVO GLOBAL DE UTENSÍLIOS DE BAR'
-        : 'CHECKLIST DE UTENSÍLIOS & EQUIPAMENTOS DE BAR (MISE EN PLACE)',
+      somenteFaltantes
+        ? isGlobal
+          ? 'UTENSÍLIOS FALTANTES / A COMPLETAR — ACERVO GLOBAL'
+          : 'UTENSÍLIOS FALTANTES / A COMPLETAR — REPOSIÇÃO DO EVENTO'
+        : isGlobal
+          ? 'CATÁLOGO & ACERVO GLOBAL DE UTENSÍLIOS DE BAR'
+          : 'CHECKLIST DE UTENSÍLIOS & EQUIPAMENTOS DE BAR (MISE EN PLACE)',
       14,
       11
     );
@@ -510,9 +525,13 @@ window.PdfGenerator = {
     doc.setFont('helvetica', 'normal');
     doc.setFontSize(8.5);
     doc.text(
-      isGlobal
-        ? `Data: ${proposta.dataEvento || ''}   |   Total no Acervo: ${itens.length} itens   |   Pendentes/Completar: ${qtdPendentesOuFaltantes}`
-        : `Evento: ${(proposta.nomeEvento || '').slice(0, 24)}   |   Convidados: ${proposta.numConvidados}   |   Bartenders: ${bartenders}   |   Itens: ${itens.length}   |   A Completar: ${qtdPendentesOuFaltantes}`,
+      somenteFaltantes
+        ? isGlobal
+          ? `Data: ${proposta.dataEvento || ''}   |   Itens Faltando/Incompletos: ${itens.length}   |   Total de Unidades a Completar: +${totalUnidadesFaltantes}`
+          : `Evento: ${(proposta.nomeEvento || '').slice(0, 24)}   |   Bartenders: ${bartenders}   |   Itens Faltantes: ${itens.length}   |   Unidades a Completar: +${totalUnidadesFaltantes}`
+        : isGlobal
+          ? `Data: ${proposta.dataEvento || ''}   |   Total no Acervo: ${itens.length} itens   |   Pendentes/Completar: ${qtdPendentesOuFaltantes}`
+          : `Evento: ${(proposta.nomeEvento || '').slice(0, 24)}   |   Convidados: ${proposta.numConvidados}   |   Bartenders: ${bartenders}   |   Itens: ${itens.length}   |   A Completar: ${qtdPendentesOuFaltantes}`,
       14,
       27
     );
@@ -526,6 +545,16 @@ window.PdfGenerator = {
       doc.setTextColor(30, 41, 59);
       doc.setFont('helvetica', 'bold');
       doc.setFontSize(7);
+
+      if (somenteFaltantes) {
+        doc.text('OK', 15.5, posicaoY + 5.5);
+        doc.text('UTENSÍLIO / EQUIPAMENTO', 26, posicaoY + 5.5);
+        doc.text('NECESS.', 108, posicaoY + 5.5, { align: 'center' });
+        doc.text('TENHO', 124, posicaoY + 5.5, { align: 'center' });
+        doc.text('FALTA COMPLETAR', 135, posicaoY + 5.5);
+        doc.text('OBSERVAÇÕES', 171, posicaoY + 5.5);
+        return;
+      }
 
       if (!isGlobal) {
         doc.text('IDA', 15.5, posicaoY + 5.5);
@@ -615,7 +644,11 @@ window.PdfGenerator = {
         doc.setFontSize(7.5);
         doc.setTextColor(15, 23, 42);
 
-        if (!isGlobal) {
+        if (somenteFaltantes) {
+          doc.setFont('courier', 'bold');
+          doc.setFontSize(7.5);
+          doc.text('[  ]', 15.5, y + 4);
+        } else if (!isGlobal) {
           const chkIda = it.conferidoIda ? '[X]' : '[  ]';
           const chkVolta = it.conferidoVolta ? '[X]' : '[  ]';
           doc.setFont('courier', 'bold');
@@ -627,7 +660,9 @@ window.PdfGenerator = {
         doc.setFont('helvetica', 'bold');
         doc.setFontSize(7.5);
         doc.setTextColor(15, 23, 42);
-        doc.text((it.descricao || '').slice(0, isGlobal ? 46 : 36), isGlobal ? 16 : 37, y + 4);
+        const colNomeX = somenteFaltantes ? 26 : isGlobal ? 16 : 37;
+        const maxNomeChars = somenteFaltantes ? 41 : isGlobal ? 46 : 36;
+        doc.text((it.descricao || '').slice(0, maxNomeChars), colNomeX, y + 4);
 
         doc.setFont('helvetica', 'bold');
         doc.text(`${nec} ${it.unidade || 'un'}`, 108, y + 4, { align: 'center' });
@@ -637,8 +672,8 @@ window.PdfGenerator = {
 
         if (faltam > 0) {
           doc.setFont('helvetica', 'bold');
-          doc.setTextColor(180, 83, 9);
-          doc.text(`+${faltam} (${tenho}/${nec})`, 135, y + 4);
+          doc.setTextColor(tenho === 0 ? 185 : 180, tenho === 0 ? 28 : 83, tenho === 0 ? 28 : 9);
+          doc.text(`+${faltam} ${it.unidade || 'un'} (${tenho}/${nec})`, 135, y + 4);
         } else if (it.pendente) {
           doc.setFont('helvetica', 'bold');
           doc.setTextColor(180, 83, 9);
@@ -663,7 +698,23 @@ window.PdfGenerator = {
       y += 2;
     });
 
-    if (!isGlobal) {
+    if (somenteFaltantes) {
+      if (y > 268) {
+        doc.addPage();
+        y = 20;
+      }
+      y += 3;
+      doc.setFillColor(255, 251, 235);
+      doc.rect(14, y, 182, 10, 'F');
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(8.5);
+      doc.setTextColor(146, 64, 14);
+      doc.text(
+        `RESUMO: ${itens.length} ${itens.length === 1 ? 'item faltando ou incompleto' : 'itens faltando ou incompletos'}   |   Total de unidades a completar / adquirir: +${totalUnidadesFaltantes}`,
+        18,
+        y + 6.5
+      );
+    } else if (!isGlobal) {
       // Rodapé de assinatura
       if (y > 255) {
         doc.addPage();
@@ -681,8 +732,20 @@ window.PdfGenerator = {
       doc.text('Assinatura da Conferência (Retorno / Volta)', 115, y + 20);
     }
 
-    doc.save(isGlobal ? 'Acervo_Global_Utensilios.pdf' : `Checklist_Utensilios_${proposta.codigo}.pdf`);
-    App.mostrarToast('PDF de Utensílios gerado com sucesso!');
+    const nomeArquivo = somenteFaltantes
+      ? isGlobal
+        ? 'Utensilios_Faltantes_Acervo_Global.pdf'
+        : `Utensilios_Faltantes_${proposta.codigo}.pdf`
+      : isGlobal
+        ? 'Acervo_Global_Utensilios.pdf'
+        : `Checklist_Utensilios_${proposta.codigo}.pdf`;
+
+    doc.save(nomeArquivo);
+    App.mostrarToast(
+      somenteFaltantes
+        ? 'PDF de Utensílios Faltantes / A Completar gerado com sucesso!'
+        : 'PDF de Utensílios gerado com sucesso!'
+    );
   }
 };
 

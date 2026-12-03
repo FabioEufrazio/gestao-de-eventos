@@ -124,6 +124,15 @@ window.Aba7Utensilios = {
     const utensiliosGlobais = Store.state.utensiliosPadrao || [];
     const proposta = propostas.find((p) => p.id === this.propostaSelecionadaId) || null;
     const isGlobal = this.modoAmbiente === 'GLOBAL';
+    const qtdFaltantesGlobal = utensiliosGlobais.filter((it) =>
+      this.itemPossuiPendencia(it, 'quantidadeBase')
+    ).length;
+    const qtdFaltantesEvento =
+      !isGlobal && proposta
+        ? (Store.obterChecklistUtensilios(proposta.id)?.itens || []).filter((it) =>
+            this.itemPossuiPendencia(it, 'quantidade')
+          ).length
+        : 0;
 
     container.innerHTML = `
       <!-- Cabeçalho -->
@@ -145,9 +154,19 @@ window.Aba7Utensilios = {
               ? `
             <button
               type="button"
+              onclick="Aba7Utensilios.exportarUtensiliosFaltantesPdf()"
+              class="btn-secondary border-amber-300 bg-amber-50/80 text-amber-900 hover:bg-amber-100 py-2 px-3.5 text-xs font-bold"
+              title="Exportar em PDF apenas os utensílios incompletos ou zerados (em falta)"
+            >
+              <i data-lucide="file-warning" class="w-4 h-4 text-amber-700"></i>
+              <span>Exportar Faltantes (PDF)${qtdFaltantesGlobal > 0 ? ` • ${qtdFaltantesGlobal}` : ''}</span>
+            </button>
+
+            <button
+              type="button"
               onclick="Aba7Utensilios.exportarUtensiliosPdf()"
               class="btn-secondary py-2 px-3.5 text-xs font-bold"
-              title="Imprimir relação do Acervo Global em PDF"
+              title="Imprimir relação completa do Acervo Global em PDF"
             >
               <i data-lucide="printer" class="w-4 h-4 text-slate-700"></i>
               <span>PDF Acervo</span>
@@ -176,9 +195,19 @@ window.Aba7Utensilios = {
 
             <button
               type="button"
+              onclick="Aba7Utensilios.exportarUtensiliosFaltantesPdf()"
+              class="btn-secondary border-amber-300 bg-amber-50/80 text-amber-900 hover:bg-amber-100 py-2 px-3.5 text-xs font-bold"
+              title="Exportar em PDF apenas os utensílios que faltam completar ou estão zerados neste evento"
+            >
+              <i data-lucide="file-warning" class="w-4 h-4 text-amber-700"></i>
+              <span>Exportar Faltantes (PDF)${qtdFaltantesEvento > 0 ? ` • ${qtdFaltantesEvento}` : ''}</span>
+            </button>
+
+            <button
+              type="button"
               onclick="Aba7Utensilios.exportarUtensiliosPdf()"
               class="btn-secondary border-blue-200 bg-blue-50/70 text-blue-800 py-2 px-3.5 text-xs font-bold"
-              title="Gera o Checklist de Utensílios do Evento em PDF"
+              title="Gera o Checklist completo de Utensílios do Evento em PDF"
             >
               <i data-lucide="printer" class="w-4 h-4"></i>
               <span>Imprimir Checklist (PDF)</span>
@@ -3240,6 +3269,71 @@ window.Aba7Utensilios = {
   },
 
   // ==================== EXPORTAÇÃO PDF ====================
+
+  exportarUtensiliosFaltantesPdf() {
+    if (this.modoAmbiente === 'GLOBAL') {
+      const faltantes = (Store.state.utensiliosPadrao || [])
+        .filter((ut) => this.itemPossuiPendencia(ut, 'quantidadeBase'))
+        .map((ut) => ({
+          ...ut,
+          quantidade: ut.quantidadeBase,
+          qtdTenho: ut.qtdTenho !== undefined ? ut.qtdTenho : ut.quantidadeBase,
+          conferidoIda: false,
+          conferidoVolta: false
+        }));
+
+      if (faltantes.length === 0) {
+        App.mostrarToast('Todos os utensílios do Acervo Global já estão completos! Nenhum item faltante para exportar.', 'info');
+        return;
+      }
+
+      const fakePropostaGlobal = {
+        codigo: 'GLOBAL',
+        nomeEvento: 'Acervo Global — Itens Faltantes / A Completar',
+        numConvidados: '—',
+        dataEvento: new Date().toLocaleDateString('pt-BR'),
+        isGlobal: true
+      };
+      const fakeChecklistGlobal = {
+        nomeLista: 'Utensílios Faltantes / A Completar (Acervo Global)',
+        itens: faltantes
+      };
+
+      if (window.PdfGenerator && window.PdfGenerator.exportarChecklistUtensilios) {
+        window.PdfGenerator.exportarChecklistUtensilios(fakePropostaGlobal, fakeChecklistGlobal, {
+          somenteFaltantes: true
+        });
+      } else {
+        window.print();
+      }
+      return;
+    }
+
+    const prop = Store.state.propostas.find((p) => p.id === this.propostaSelecionadaId);
+    if (!prop) return;
+    const checklist = Store.obterChecklistUtensilios(prop.id);
+    if (!checklist) return;
+
+    const faltantes = (checklist.itens || []).filter((it) => this.itemPossuiPendencia(it, 'quantidade'));
+    if (faltantes.length === 0) {
+      App.mostrarToast('Todos os utensílios desta proposta já estão completos! Nenhum item faltante para exportar.', 'info');
+      return;
+    }
+
+    const checklistFaltantes = {
+      ...checklist,
+      nomeLista: `Utensílios Faltantes / A Completar — ${prop.nomeEvento || 'Evento'}`,
+      itens: faltantes
+    };
+
+    if (window.PdfGenerator && window.PdfGenerator.exportarChecklistUtensilios) {
+      window.PdfGenerator.exportarChecklistUtensilios(prop, checklistFaltantes, {
+        somenteFaltantes: true
+      });
+    } else {
+      window.print();
+    }
+  },
 
   exportarUtensiliosPdf() {
     if (this.modoAmbiente === 'GLOBAL') {
